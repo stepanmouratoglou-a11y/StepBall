@@ -1,0 +1,33 @@
+package com.stepan.stepball.model
+
+import androidx.annotation.DrawableRes
+
+data class ModeStat(
+    val id: String,
+    val title: String,
+    val bestScore: Int,
+    val maxScore: Int = 10,
+    val roundsPlayed: Int,
+    val accuracyPercent: Int,
+    @DrawableRes val iconRes: Int,
+    val isPrimaryAccent: Boolean = true // true = Crimson, false = Amber
+)
+
+data class UserStats(
+    val name: String = "Player",
+    val initials: String = "PL",
+    val rankTitle: String = "Rookie Striker",
+    val currentLevel: Int = 1,
+    val currentXp: Int = 0,
+    val xpForNextLevel: Int = 300,
+    val streakDays: Int = 0,
+    val bestStreak: Int = 0,
+    val completedDaysInCycle: Int = 0,
+    val gamesPlayed: Int = 0,
+    val accuracyPercent: Int = 0,
+    val dailyWins: Int = 0,
+    val modeStats: List<ModeStat> = emptyList()
+) {
+    val playedModes: List<ModeStat>
+        get() = modeStats.filter { it.roundsPlayed > 0 }
+}
