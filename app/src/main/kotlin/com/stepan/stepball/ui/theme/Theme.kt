@@ -47,7 +47,7 @@ private val LightColorScheme = lightColorScheme(
 )
 
 @Composable
-fun QuizBallTheme(
+fun StepBallTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(

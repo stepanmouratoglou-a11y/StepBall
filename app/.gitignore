@@ -1,5 +1,5 @@
 *.iml
-.gradle
+.gradle/
 /local.properties
 /.idea/caches
 /.idea/libraries
@@ -29,3 +29,4 @@ proguard/
 .kotlin/
 .idea/
 app/build/
+drawable-nodpi/

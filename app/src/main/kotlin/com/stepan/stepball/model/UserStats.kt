@@ -2,6 +2,12 @@ package com.stepan.stepball.model
 
 import androidx.annotation.DrawableRes
 
+enum class BannerTheme(val label: String) {
+    CRIMSON("Crimson"),
+    PITCH("Pitch"),
+    AMBER("Amber")
+}
+
 data class ModeStat(
     val id: String,
     val title: String,
@@ -26,8 +32,23 @@ data class UserStats(
     val gamesPlayed: Int = 0,
     val accuracyPercent: Int = 0,
     val dailyWins: Int = 0,
-    val modeStats: List<ModeStat> = emptyList()
+    val modeStats: List<ModeStat> = emptyList(),
+    val profile: UserProfile = UserProfile()
 ) {
     val playedModes: List<ModeStat>
         get() = modeStats.filter { it.roundsPlayed > 0 }
 }
+
+data class UserProfile(
+    val displayName: String = "",
+    val initials: String = "",
+    val username: String = "",
+    val playerTitle: String = "",
+    val favoriteClub: String = "",
+    val bio: String = "",
+    val bannerTheme: BannerTheme = BannerTheme.CRIMSON,
+    val profilePhotoPath: String? = null,
+    val bannerImagePath: String? = null,
+    val showOnLeaderboard: Boolean = true,
+    val publicProfile: Boolean = true
+)

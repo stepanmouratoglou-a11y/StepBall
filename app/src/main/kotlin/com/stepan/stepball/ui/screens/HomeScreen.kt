@@ -51,22 +51,53 @@ import com.stepan.stepball.ui.theme.Secondary95
 fun HomeScreen(
     userStats: UserStats,
     onAccountClick: () -> Unit = {},
+    onModeClick: (GameMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+
     val gameModes = listOf(
         GameMode(
+            id = "player",
+            title = "Guess The Player",
+            description = "Identify the footballer from silhouettes and stats.",
+            difficultyLevel = "Easy",
+            iconRes = R.drawable.ic_account
+        ),
+        GameMode(
+            id = "stadium",
+            title = "Guess The Stadium",
+            description = "Match iconic grounds to home clubs.",
+            difficultyLevel = "Medium",
+            iconRes = R.drawable.ic_stadium
+        ),
+        GameMode(
+            id = "logo",
             title = "Guess The Logo",
             description = "Identify the club logo.",
             difficultyLevel = "Medium",
             iconRes = R.drawable.ic_shield
         ),
         GameMode(
-            title = "Guess The Player",
-            description = "Identify the footballer from their career club history.",
+            id = "career",
+            title = "Career Path",
+            description = "Guess the footballer from their club timeline.",
             difficultyLevel = "Medium",
-            iconRes = R.drawable.ic_account
+            iconRes = R.drawable.ic_career_path
         ),
-
+        GameMode(
+            id = "number",
+            title = "Guess The Number",
+            description = "Match iconic players to their shirt numbers.",
+            difficultyLevel = "Medium",
+            iconRes = R.drawable.ic_jersey
+        ),
+//        GameMode(
+//            id = "transfer",
+//            title = "Transfer Fee",
+//            description = "Which player moved for the higher transfer fee?",
+//            difficultyLevel = "Medium",
+//
+//        )
     )
 //    val cardColors = listOf(
 //        Color(0xFFE53935).copy(alpha = 0.85f), // Red
@@ -177,12 +208,12 @@ fun HomeScreen(
                 }
 
                 itemsIndexed(gameModes) { index, mode ->
-                    val isLogoMode = index == 0
+                    val usePrimary = index % 2 == 0
                     GameModeCard(
                         mode = mode,
-                        cardColor = if (isLogoMode) Primary95 else Secondary95,
-                        accentColor = if (isLogoMode) Primary else Secondary,
-                        onClick = { /* TODO: Navigate to game mode */ }
+                        cardColor = if (usePrimary) Primary95 else Secondary95,
+                        accentColor = if (usePrimary) Primary else Secondary,
+                        onClick = { onModeClick(mode) } // <-- replace the empty TODO lambda
                     )
                 }
             }

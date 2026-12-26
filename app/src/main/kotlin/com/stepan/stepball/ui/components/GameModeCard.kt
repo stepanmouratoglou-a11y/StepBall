@@ -60,6 +60,8 @@ fun GameModeCard(
         label = "card_press_scale"
     )
 
+    val xpReward = mode.xpReward
+
     val cardShape = RoundedCornerShape(24.dp)
 
     Surface(
@@ -101,17 +103,36 @@ fun GameModeCard(
                         modifier = Modifier.size(26.dp)
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(FullRoundedShape)
-                        .background(SurfaceContainerLowest)
-                        .padding(horizontal = 14.dp, vertical = 5.dp)
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = mode.difficultyLevel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OnSurface
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(FullRoundedShape)
+                            .background(SurfaceContainerLowest)
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "+${xpReward} XP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accentColor
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(FullRoundedShape)
+                            .background(SurfaceContainerLowest)
+                            .padding(horizontal = 14.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = mode.difficultyLevel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = OnSurface
+                        )
+                    }
                 }
             }
 
