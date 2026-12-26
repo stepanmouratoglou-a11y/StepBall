@@ -88,14 +88,7 @@ fun ProfileScreen(
             .background(Background)
     ) {
         Scaffold(
-            containerColor = Color.Transparent,
-            bottomBar = {
-                BottomBar(
-                    selectedTab = 1,
-                    onHomeClick = onHomeClick,
-                    onAccountClick = {}
-                )
-            }
+            containerColor = Color.Transparent
         ) { innerPadding ->
             LazyColumn(
                 modifier = Modifier
@@ -280,6 +273,12 @@ fun ProfileScreen(
                     }
                 }
             }
+            BottomBar(
+                selectedTab = 1,
+                onHomeClick = onHomeClick,
+                onAccountClick = {},
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }

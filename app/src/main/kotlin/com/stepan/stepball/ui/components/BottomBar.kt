@@ -47,7 +47,10 @@ fun BottomBar(
             .padding(horizontal = AppSpacing.PageMargin, vertical = AppSpacing.GutterMd)
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = AppSpacing.PageMargin, vertical = AppSpacing.GutterMd),
             shape = FullRoundedShape,
             color = SurfaceContainerLowest,
             border = BorderStroke(1.dp, OutlineVariant),

@@ -88,7 +88,7 @@ fun HomeScreen(
             id = "number",
             title = "Guess The Number",
             description = "Match iconic players to their shirt numbers.",
-            difficultyLevel = "Medium",
+            difficultyLevel = "Hard",
             iconRes = R.drawable.ic_jersey
         ),
 //        GameMode(
@@ -113,13 +113,7 @@ fun HomeScreen(
     ) {
 
         Scaffold(
-            containerColor = Color.Transparent,
-            bottomBar = {
-                BottomBar(
-                    onHomeClick = {},
-                    onAccountClick = onAccountClick
-                )
-            }
+            containerColor = Color.Transparent
         ) { innerPadding ->
             LazyColumn(
                 modifier = Modifier
@@ -218,6 +212,12 @@ fun HomeScreen(
                 }
             }
         }
+        BottomBar(
+            selectedTab = 0,
+            onHomeClick = {},
+            onAccountClick = onAccountClick,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }
 
