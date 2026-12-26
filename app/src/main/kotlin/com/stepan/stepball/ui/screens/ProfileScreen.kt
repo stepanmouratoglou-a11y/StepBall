@@ -1,17 +1,16 @@
 package com.stepan.stepball.ui.screens
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,8 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -41,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -48,16 +51,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepan.stepball.R
+import com.stepan.stepball.data.rememberProfileImageBitmap
+import com.stepan.stepball.model.BannerTheme
 import com.stepan.stepball.model.UserStats
 import com.stepan.stepball.ui.components.BottomBar
 import com.stepan.stepball.ui.components.StreakBadge
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Background
-import com.stepan.stepball.ui.theme.DisplayLgMobile
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.MonoMedium
-import com.stepan.stepball.ui.theme.MonoSmall
-import com.stepan.stepball.ui.theme.OnBackground
 import com.stepan.stepball.ui.theme.OnSurface
 import com.stepan.stepball.ui.theme.OnSurfaceVariant
 import com.stepan.stepball.ui.theme.OutfitFont
@@ -69,13 +71,12 @@ import com.stepan.stepball.ui.theme.Secondary95
 import com.stepan.stepball.ui.theme.SurfaceContainerHigh
 import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 import com.stepan.stepball.ui.theme.Tertiary
-import com.stepan.stepball.ui.theme.Tertiary10
-import com.stepan.stepball.ui.theme.Tertiary95
 
 @Composable
 fun ProfileScreen(
     userStats: UserStats,
     onHomeClick: () -> Unit = {},
+    onEditProfileClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var soundEffectsEnabled by remember { mutableStateOf(true) }
@@ -138,21 +139,9 @@ fun ProfileScreen(
 
                         Spacer(modifier = Modifier.height(AppSpacing.GutterXl))
 
-                        Text(
-                            text = "Player profile",
-                            style = DisplayLgMobile,
-                            color = OnBackground
-                        )
-
-                        Spacer(modifier = Modifier.height(AppSpacing.GutterLg))
-
-                        PlayerIdentityCard(
-                            initials = userStats.initials,
-                            name = userStats.name,
-                            rankTitle = userStats.rankTitle,
-                            currentLevel = userStats.currentLevel,
-                            currentXp = userStats.currentXp,
-                            xpForNextLevel = userStats.xpForNextLevel
+                        PlayerProfileHeaderAndCard(
+                            userStats = userStats,
+                            onEditProfileClick = onEditProfileClick
                         )
                     }
                 }
@@ -294,129 +283,6 @@ fun ProfileScreen(
         }
     }
 }
-
-@Composable
-private fun PlayerIdentityCard(
-    initials: String,
-    name: String,
-    rankTitle: String,
-    currentLevel: Int,
-    currentXp: Int,
-    xpForNextLevel: Int,
-    modifier: Modifier = Modifier
-) {
-    val targetProgress = (currentXp.toFloat() / xpForNextLevel.toFloat()).coerceIn(0f, 1f)
-    val animatedProgress by animateFloatAsState(
-        targetValue = targetProgress,
-        animationSpec = tween(durationMillis = 250),
-        label = "profile_xp_progress"
-    )
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = SurfaceContainerLowest,
-        border = BorderStroke(1.dp, OutlineVariant)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(AppSpacing.GutterLg)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Initials Avatar
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(Primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = initials,
-                            fontFamily = OutfitFont,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 18.sp,
-                            color = Color.White
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(AppSpacing.GutterMd))
-
-                    Column {
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = OnSurface
-                        )
-                        Text(
-                            text = rankTitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OnSurfaceVariant
-                        )
-                    }
-                }
-
-                // Pitch Green "Lvl. 1" pill
-                Box(
-                    modifier = Modifier
-                        .clip(FullRoundedShape)
-                        .background(Tertiary95)
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "Lvl. $currentLevel",
-                        style = MonoSmall,
-                        color = Tertiary10
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(AppSpacing.GutterLg))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "$currentXp / $xpForNextLevel XP",
-                    style = MonoSmall,
-                    color = OnSurfaceVariant
-                )
-                Text(
-                    text = "Lvl. ${currentLevel + 1}",
-                    style = MonoSmall,
-                    color = OnSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(FullRoundedShape)
-                    .background(SurfaceContainerHigh)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction = animatedProgress)
-                        .fillMaxHeight()
-                        .clip(FullRoundedShape)
-                        .background(Tertiary)
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun StatTile(
     label: String,
@@ -565,11 +431,227 @@ private fun PreferenceToggleRow(
         )
     }
 }
+@Composable
+fun PlayerProfileHeaderAndCard(
+    userStats: UserStats,
+    onEditProfileClick: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val profile = userStats.profile
+    val shownName = profile.displayName.ifBlank { "Player" }
+    val shownInitials = profile.initials.ifBlank { "?" }
+    val shownTitle = profile.playerTitle.ifBlank { "Rookie" }
 
-//@Preview(showBackground = true)
-//@Composable
-//fun ProfileScreenPreview() {
-//    QuizBallTheme {
-//        ProfileScreen()
-//    }
-//}
+    val bannerColor = when (profile.bannerTheme) {
+        BannerTheme.CRIMSON -> Primary
+        BannerTheme.PITCH -> Tertiary
+        BannerTheme.AMBER -> Secondary
+    }
+    val bannerBitmap by rememberProfileImageBitmap(path = profile.bannerImagePath)
+    val avatarBitmap by rememberProfileImageBitmap(path = profile.profilePhotoPath)
+    val progress = if (userStats.xpForNextLevel > 0) {
+        (userStats.currentXp.toFloat() / userStats.xpForNextLevel.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Header row: Title + Edit profile pill
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Player profile",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = OnSurface
+            )
+
+            Surface(
+                modifier = Modifier
+                    .clip(FullRoundedShape)
+                    .clickable(onClick = onEditProfileClick),
+                shape = FullRoundedShape,
+                color = SurfaceContainerLowest,
+                border = BorderStroke(1.dp, OutlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        tint = Primary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "Edit profile",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = OnSurface
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Main Profile Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = SurfaceContainerLowest,
+            border = BorderStroke(1.dp, OutlineVariant)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // 1. Banner (strictly 72.dp tall)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(72.dp)
+                            .background(bannerColor)
+                    ) {
+                        bannerBitmap?.let { bitmap ->
+                            Image(
+                                bitmap = bitmap,
+                                contentDescription = "Profile banner",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 12.dp, end = 14.dp)
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onEditProfileClick),
+                            shape = CircleShape,
+                            color = SurfaceContainerLowest
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PhotoCamera,
+                                    contentDescription = "Change banner",
+                                    tint = OnSurface,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // 2. Overlapping circular avatar (starts at 36.dp, half on banner / half on white)
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 18.dp, top = 36.dp)
+                            .size(70.dp)
+                            .clip(CircleShape)
+                            .background(bannerColor)
+                            .border(3.dp, Color.White, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val currentAvatarBitmap = avatarBitmap
+                        if (currentAvatarBitmap != null) {
+                            Image(
+                                bitmap = currentAvatarBitmap,
+                                contentDescription = "Profile photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                text = shownInitials,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    // 3. Name, Title, Level badge (strictly BELOW the 72.dp banner)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 102.dp, end = 18.dp, top = 80.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = shownName,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = OnSurface
+                            )
+                            Text(
+                                text = shownTitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = OnSurfaceVariant
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .clip(FullRoundedShape)
+                                .background(Color(0xFFC8FFC8))
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "Lvl. ${userStats.currentLevel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = OnSurface
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // XP Progress Row & Clean Bar (no stop indicator dot!)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 18.dp, bottom = 18.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${userStats.currentXp} / ${userStats.xpForNextLevel} XP",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OnSurfaceVariant
+                        )
+                        Text(
+                            text = "Lvl. ${userStats.currentLevel + 1}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = OnSurface
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(FullRoundedShape),
+                        color = Tertiary,
+                        trackColor = Color(0xFFF0E8E6),
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {}
+                    )
+                }
+            }
+        }
+    }
+}
