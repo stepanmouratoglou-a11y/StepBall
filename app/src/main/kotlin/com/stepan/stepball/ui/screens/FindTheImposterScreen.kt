@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,6 +84,7 @@ import com.stepan.stepball.data.FindImposterRepository
 import com.stepan.stepball.model.FindImposterRoom
 import com.stepan.stepball.model.FriendEntry
 import com.stepan.stepball.model.ImposterPoolCategory
+import com.stepan.stepball.ui.components.PlayerAvatar
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Error
 import com.stepan.stepball.ui.theme.ErrorContainer
@@ -117,6 +121,7 @@ fun FindTheImposterScreen(
     repository: FindImposterRepository,
     onInviteFriendToRoom: suspend (FriendEntry, String) -> Result<Unit>,
     onRoundXpEarned: (won: Boolean, xpEarned: Int) -> Unit,
+    onH2HRoundResult: (opponents: List<com.stepan.stepball.model.RoomParticipant>, iWon: Boolean, matchKey: String) -> Unit = { _, _, _ -> },
     onLeaveRoom: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -152,6 +157,13 @@ fun FindTheImposterScreen(
                 val imposterCaught = topVotedUid != null && topVotedUid in room.imposterUids
                 val iWon = if (amImposter) !imposterCaught else imposterCaught
                 onRoundXpEarned(iWon, if (iWon) 45 else 15)
+                val opposingTeam = room.participants.filter { participant ->
+                    participant.uid != currentUid &&
+                        (if (amImposter) participant.uid !in room.imposterUids else participant.uid in room.imposterUids)
+                }
+                if (opposingTeam.isNotEmpty()) {
+                    onH2HRoundResult(opposingTeam, iWon, key)
+                }
             }
         }
     }
@@ -271,15 +283,17 @@ fun FindTheImposterScreen(
 
             Spacer(modifier = Modifier.height(AppSpacing.GutterMd))
 
-            // Scrollable Lobby Body
-            Column(
+            // Scrollable Lobby Body (LazyColumn to prevent folding on any screen)
+            LazyColumn(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = AppSpacing.GutterMd),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterLg)
             ) {
                 // Error Banner
                 actionError?.let { msg ->
+                    item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -304,9 +318,11 @@ fun FindTheImposterScreen(
                             )
                         }
                     }
+                    }
                 }
 
                 // 1. Players in Room (up to 8)
+                item {
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -357,25 +373,16 @@ fun FindTheImposterScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(colors.first)
-                                                .border(
-                                                    width = if (isRoomHost) 2.dp else 1.dp,
-                                                    color = if (isRoomHost) Primary else OutlineVariant,
-                                                    shape = CircleShape
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = p.initials,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = colors.second
-                                            )
-                                        }
+                                        PlayerAvatar(
+                                            uid = p.uid,
+                                            initials = p.initials,
+                                            backgroundColor = colors.first,
+                                            contentColor = colors.second,
+                                            size = 40.dp,
+                                            borderColor = if (isRoomHost) Primary else OutlineVariant,
+                                            borderWidth = if (isRoomHost) 2.dp else 1.dp,
+                                            textStyle = MaterialTheme.typography.labelSmall
+                                        )
                                         Text(
                                             text = if (isRoomHost) "Host" else p.displayName.split(" ").first(),
                                             style = MaterialTheme.typography.labelSmall,
@@ -417,8 +424,10 @@ fun FindTheImposterScreen(
                         }
                     }
                 }
+                }
 
                 // 2. Game Settings Card
+                item {
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -748,6 +757,7 @@ fun FindTheImposterScreen(
                         }
                     }
                 }
+                }
             }
 
             // Primary Start Game CTA (Host starts, guests wait)
@@ -943,14 +953,23 @@ fun FindTheImposterScreen(
 
             Spacer(modifier = Modifier.height(AppSpacing.GutterMd))
 
-            // Scrollable Match Body
-            Column(
+            // Scrollable Match Body (LazyColumn to prevent folding on any screen)
+            val voteCounts = remember(room.votes) {
+                room.votes.values.groupingBy { it }.eachCount()
+            }
+            val participantRows = remember(room.participants) {
+                room.participants.chunked(2)
+            }
+
+            LazyColumn(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterLg)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = AppSpacing.GutterMd),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
             ) {
                 // 1. Secret Reveal Card (Tap to Peek / Hide)
+                item {
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -986,11 +1005,14 @@ fun FindTheImposterScreen(
                         }
                     )
                 }
+                }
 
-                // 2. Vote the Imposter Grid
-                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)) {
+                // 2. Vote the Imposter Header
+                item {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = AppSpacing.GutterXs),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1014,13 +1036,10 @@ fun FindTheImposterScreen(
                             )
                         }
                     }
+                }
 
-                    val voteCounts = remember(room.votes) {
-                        room.votes.values.groupingBy { it }.eachCount()
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)) {
-                        room.participants.chunked(2).forEach { rowParticipants ->
+                // 3. Vote Grid Rows (2 columns per LazyColumn row)
+                items(participantRows) { rowParticipants ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1072,21 +1091,15 @@ fun FindTheImposterScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(CircleShape)
-                                                    .background(avatarColors.first)
-                                                    .border(1.dp, OutlineVariant, CircleShape),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = participant.initials,
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = avatarColors.second
-                                                )
-                                            }
+                                            PlayerAvatar(
+                                                uid = participant.uid,
+                                                initials = participant.initials,
+                                                backgroundColor = avatarColors.first,
+                                                contentColor = avatarColors.second,
+                                                size = 38.dp,
+                                                borderColor = OutlineVariant,
+                                                borderWidth = 1.dp
+                                            )
 
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
@@ -1114,8 +1127,6 @@ fun FindTheImposterScreen(
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
-                        }
-                    }
                 }
             }
 
@@ -1572,7 +1583,7 @@ private fun LobbyInviteFriendsDialog(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        friends.forEach { friend ->
+                        friends.sortedByDescending { it.isOnline }.forEach { friend ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1589,17 +1600,33 @@ private fun LobbyInviteFriendsDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column {
-                                        Text(
-                                            text = friend.displayName,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = OnSurface
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        PlayerAvatar(
+                                            uid = friend.id,
+                                            photoData = friend.profilePhotoData,
+                                            initials = friend.initials,
+                                            backgroundColor = Primary95,
+                                            contentColor = Primary10,
+                                            size = 36.dp,
+                                            showOnlineIndicator = true,
+                                            isOnline = friend.isOnline
                                         )
-                                        Text(
-                                            text = "@${friend.username}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = OnSurfaceVariant
-                                        )
+                                        Column {
+                                            Text(
+                                                text = friend.displayName,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = OnSurface
+                                            )
+                                            Text(
+                                                text = if (friend.isOnline) "@${friend.username} • Online" else "@${friend.username}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (friend.isOnline) Tertiary else OnSurfaceVariant
+                                            )
+                                        }
                                     }
                                     Surface(shape = FullRoundedShape, color = Primary) {
                                         Text(

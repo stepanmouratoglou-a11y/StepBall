@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -87,6 +90,7 @@ import com.stepan.stepball.ui.theme.Tertiary
 import com.stepan.stepball.ui.theme.Tertiary10
 import com.stepan.stepball.ui.theme.Tertiary95
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 import com.stepan.stepball.ui.theme.Surface as SurfaceBg
 
 private const val IMPOSTOR_TIME_SECONDS = 180
@@ -97,9 +101,16 @@ fun WhosTheImpostorScreen(
     xpReward: Int = 150,
     onFinish: (correctAnswers: Int, totalQuestions: Int, xpEarned: Int) -> Unit,
     onCloseClick: () -> Unit,
+    roundSeed: Long? = null,
+    onProgressUpdate: ((answered: Int, correct: Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val roundQuestions = remember { generateImpostorRound(count = 10) }
+    val roundQuestions = remember(roundSeed) {
+        generateImpostorRound(
+            count = 10,
+            random = roundSeed?.let { Random(it) } ?: Random(System.nanoTime())
+        )
+    }
     val hapticFeedback = LocalHapticFeedback.current
 
     var currentIndex by remember { mutableIntStateOf(0) }
@@ -127,6 +138,11 @@ fun WhosTheImpostorScreen(
         }
     }
 
+    LaunchedEffect(currentIndex, selectedCandidate, correctCount) {
+        val answered = currentIndex + if (selectedCandidate != null) 1 else 0
+        onProgressUpdate?.invoke(answered, correctCount)
+    }
+
     LaunchedEffect(currentIndex, selectedCandidate) {
         if (selectedCandidate != null) return@LaunchedEffect
         while (timeLeft > 0) {
@@ -140,7 +156,7 @@ fun WhosTheImpostorScreen(
         modifier = modifier
             .fillMaxSize()
             .background(SurfaceBg)
-            .statusBarsPadding()
+            .then(if (roundSeed == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
             .padding(horizontal = AppSpacing.PageMargin, vertical = AppSpacing.GutterMd)
     ) {
@@ -223,15 +239,22 @@ fun WhosTheImpostorScreen(
             drawStopIndicator = {}
         )
 
-        Spacer(modifier = Modifier.height(AppSpacing.GutterLg))
+        val listState = rememberLazyListState()
+        LaunchedEffect(currentIndex) {
+            listState.scrollToItem(0)
+        }
 
-        // 3. Scrollable Main Area (Prompt Card + 2x2 Candidate Grid)
-        Column(
+        // 3. Scrollable Main Area (Prompt Card + 2x2 Candidate Grid + Actions)
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(top = AppSpacing.GutterMd, bottom = AppSpacing.Section),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterLg)
         ) {
+            item {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterLg)) {
             // Prompt Card
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -503,8 +526,10 @@ fun WhosTheImpostorScreen(
                     }
                 }
             }
-        }
+            }
+            }
 
+            item {
         // 4. Bottom Action Row (Clue | Skip Question / Next)
         Row(
             modifier = Modifier
@@ -559,6 +584,8 @@ fun WhosTheImpostorScreen(
                     text = if (revealAnswer) "Next" else "Skip Question",
                     style = MaterialTheme.typography.labelLarge
                 )
+            }
+        }
             }
         }
     }
