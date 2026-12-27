@@ -1,5 +1,5 @@
 *.iml
-.gradle/
+.gradle
 /local.properties
 /.idea/caches
 /.idea/libraries
@@ -30,3 +30,7 @@ proguard/
 .idea/
 app/build/
 drawable-nodpi/
+.kotlin
+GuessTheLogoScreen.kt
+LogoQuestion.kt
+LogoQuestions.kt

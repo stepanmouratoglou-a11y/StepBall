@@ -50,6 +50,7 @@ import com.stepan.stepball.ui.theme.Secondary95
 @Composable
 fun HomeScreen(
     userStats: UserStats,
+    onFriendsClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
     onModeClick: (GameMode) -> Unit = {},
     modifier: Modifier = Modifier
@@ -215,6 +216,7 @@ fun HomeScreen(
         BottomBar(
             selectedTab = 0,
             onHomeClick = {},
+            onFriendsClick = onFriendsClick,
             onAccountClick = onAccountClick,
             modifier = Modifier.align(Alignment.BottomCenter)
         )

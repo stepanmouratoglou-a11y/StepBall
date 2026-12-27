@@ -46,6 +46,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.stepan.stepball.data.generateCareerPathRound
@@ -73,6 +75,7 @@ fun CareerPathScreen(
     modifier: Modifier = Modifier
 ) {
     val roundQuestions = remember { generateCareerPathRound(count = 10) }
+    val hapticFeedback = LocalHapticFeedback.current
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
@@ -360,6 +363,7 @@ fun CareerPathScreen(
                         .clickable(
                             enabled = selectedOption == null && !isEliminated
                         ) {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             selectedOption = option
                             if (option == currentQuestion.correctPlayer) {
                                 correctCount += 1

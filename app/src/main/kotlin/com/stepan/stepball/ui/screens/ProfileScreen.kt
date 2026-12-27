@@ -76,6 +76,7 @@ import com.stepan.stepball.ui.theme.Tertiary
 fun ProfileScreen(
     userStats: UserStats,
     onHomeClick: () -> Unit = {},
+    onFriendsClick: () -> Unit = {},
     onEditProfileClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -274,8 +275,9 @@ fun ProfileScreen(
                 }
             }
             BottomBar(
-                selectedTab = 1,
+                selectedTab = 2,
                 onHomeClick = onHomeClick,
+                onFriendsClick = onFriendsClick,
                 onAccountClick = {},
                 modifier = Modifier.align(Alignment.BottomCenter)
             )

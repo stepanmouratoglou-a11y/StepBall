@@ -52,6 +52,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.stepan.stepball.data.generatePlayerRound
@@ -79,6 +81,7 @@ fun GuessThePlayerScreen(
     modifier: Modifier = Modifier
 ) {
     val roundQuestions = remember { generatePlayerRound(count = 10) }
+    val hapticFeedback = LocalHapticFeedback.current
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
@@ -413,6 +416,7 @@ fun GuessThePlayerScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
                         .clickable(enabled = selectedOption == null) {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             selectedOption = option
                             if (option == currentQuestion.correctPlayer) {
                                 correctCount += 1

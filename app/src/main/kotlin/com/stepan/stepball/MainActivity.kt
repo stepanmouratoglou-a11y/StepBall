@@ -18,6 +18,7 @@ import com.stepan.stepball.model.GameMode
 import com.stepan.stepball.model.UserStats
 import com.stepan.stepball.ui.screens.CareerPathScreen
 import com.stepan.stepball.ui.screens.EditProfileScreen
+import com.stepan.stepball.ui.screens.FriendsScreen
 import com.stepan.stepball.ui.screens.GuessTheLogoScreen
 import com.stepan.stepball.ui.screens.GuessTheNumberScreen
 import com.stepan.stepball.ui.screens.GuessThePlayerScreen
@@ -154,15 +155,22 @@ class MainActivity : ComponentActivity() {
                         when (selectedTab) {
                             0 -> HomeScreen(
                                 userStats = userStats,
-                                onAccountClick = { selectedTab = 1 },
+                                onFriendsClick = { selectedTab = 1 },
+                                onAccountClick = { selectedTab = 2 },
                                 onModeClick = { selectedMode ->
                                     quizSessionId += 1
                                     activeMode = selectedMode
                                 }
                             )
-                            1 -> ProfileScreen(
+                            1 -> FriendsScreen(
                                 userStats = userStats,
                                 onHomeClick = { selectedTab = 0 },
+                                onAccountClick = { selectedTab = 2 }
+                            )
+                            2 -> ProfileScreen(
+                                userStats = userStats,
+                                onHomeClick = { selectedTab = 0 },
+                                onFriendsClick = { selectedTab = 1 },
                                 onEditProfileClick = { isEditingProfile = true }
                             )
                         }

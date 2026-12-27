@@ -44,7 +44,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -74,6 +76,7 @@ fun GuessTheLogoScreen(
     modifier: Modifier = Modifier
 ) {
     val roundQuestions = remember { generateLogoRound(count = 10) }
+    val hapticFeedback = LocalHapticFeedback.current
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
@@ -306,6 +309,7 @@ fun GuessTheLogoScreen(
                         .clickable(
                             enabled = selectedOption == null && !isEliminated
                         ) {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             selectedOption = option
                             if (option == currentQuestion.correctClub) {
                                 correctCount += 1

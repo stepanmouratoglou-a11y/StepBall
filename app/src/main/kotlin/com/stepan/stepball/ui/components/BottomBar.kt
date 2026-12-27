@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
@@ -28,15 +30,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.FullRoundedShape
-import com.stepan.stepball.ui.theme.OnSurface
+import com.stepan.stepball.ui.theme.OnSurfaceVariant
 import com.stepan.stepball.ui.theme.OutlineVariant
 import com.stepan.stepball.ui.theme.Primary
 import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 
 @Composable
 fun BottomBar(
-    selectedTab: Int = 0, // 0 = Home, 1 = Profile
+    selectedTab: Int = 0, // 0 = Home, 1 = Friends, 2 = Profile
     onHomeClick: () -> Unit,
+    onFriendsClick: () -> Unit = {},
     onAccountClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -47,10 +50,7 @@ fun BottomBar(
             .padding(horizontal = AppSpacing.PageMargin, vertical = AppSpacing.GutterMd)
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = AppSpacing.PageMargin, vertical = AppSpacing.GutterMd),
+            modifier = Modifier.fillMaxWidth(),
             shape = FullRoundedShape,
             color = SurfaceContainerLowest,
             border = BorderStroke(1.dp, OutlineVariant),
@@ -72,9 +72,17 @@ fun BottomBar(
                 )
 
                 BottomBarItem(
-                    label = "Profile",
-                    icon = if (selectedTab == 1) Icons.Rounded.Person else Icons.Outlined.PersonOutline,
+                    label = "Friends",
+                    icon = if (selectedTab == 1) Icons.Rounded.Group else Icons.Outlined.Group,
                     isSelected = selectedTab == 1,
+                    onClick = onFriendsClick,
+                    modifier = Modifier.weight(1f)
+                )
+
+                BottomBarItem(
+                    label = "Profile",
+                    icon = if (selectedTab == 2) Icons.Rounded.Person else Icons.Outlined.PersonOutline,
+                    isSelected = selectedTab == 2,
                     onClick = onAccountClick,
                     modifier = Modifier.weight(1f)
                 )
@@ -92,7 +100,7 @@ private fun BottomBarItem(
     modifier: Modifier = Modifier
 ) {
     val bgColor = if (isSelected) Primary else Color.Transparent
-    val contentColor = if (isSelected) Color.White else OnSurface
+    val contentColor = if (isSelected) Color.White else OnSurfaceVariant
 
     Row(
         modifier = modifier
@@ -100,18 +108,18 @@ private fun BottomBarItem(
             .clip(FullRoundedShape)
             .background(bgColor)
             .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = contentColor,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(18.dp)
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelSmall,
             color = contentColor
         )
     }

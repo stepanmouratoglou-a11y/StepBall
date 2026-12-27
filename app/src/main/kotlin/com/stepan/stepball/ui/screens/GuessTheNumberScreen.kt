@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +82,6 @@ import com.stepan.stepball.ui.theme.Secondary
 import com.stepan.stepball.ui.theme.Secondary10
 import com.stepan.stepball.ui.theme.Secondary95
 import com.stepan.stepball.ui.theme.SplineSansMonoFont
-import com.stepan.stepball.ui.theme.Surface as SurfaceBg
 import com.stepan.stepball.ui.theme.SurfaceContainer
 import com.stepan.stepball.ui.theme.SurfaceContainerHigh
 import com.stepan.stepball.ui.theme.SurfaceContainerLow
@@ -88,6 +89,7 @@ import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 import com.stepan.stepball.ui.theme.Tertiary
 import com.stepan.stepball.ui.theme.Tertiary95
 import kotlinx.coroutines.delay
+import com.stepan.stepball.ui.theme.Surface as SurfaceBg
 
 private const val NUMBER_TIME_SECONDS = 20
 
@@ -100,7 +102,8 @@ fun GuessTheNumberScreen(
     modifier: Modifier = Modifier
 ) {
     val roundQuestions = remember { generateShirtNumberRound(count = 10) }
-
+    val hapticFeedback = LocalHapticFeedback.current
+    val haptic = LocalHapticFeedback.current
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
     var selectedOption by remember { mutableStateOf<Int?>(null) }
@@ -342,7 +345,8 @@ fun GuessTheNumberScreen(
         // 4. 2x2 Grid of Shirt Number Choices
         val letters = listOf("A", "B", "C", "D")
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
         ) {
             currentQuestion.options.chunked(2).forEachIndexed { rowIndex, rowOptions ->
@@ -379,6 +383,7 @@ fun GuessTheNumberScreen(
                                 .alpha(if (isEliminated) 0.4f else 1f)
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable(enabled = !revealAnswer && !isEliminated) {
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     selectedOption = numberOption
                                     if (numberOption == currentQuestion.correctNumber) {
                                         correctCount += 1
