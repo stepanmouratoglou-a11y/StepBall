@@ -139,9 +139,7 @@ fun FriendsScreen(
         }
         .ifBlank { currentDisplayName.lowercase().replace(Regex("[^a-z0-9_]"), "") }
         .ifBlank { "player" }
-    val currentSeasonScore = remember(userStats.currentLevel, userStats.currentXp) {
-        ((userStats.currentLevel - 1).coerceAtLeast(0) * 300) + userStats.currentXp
-    }
+    val currentSeasonScore = userStats.totalXp
 
     val visibleRequests = remember(friendRequests, dismissedRequestIds) {
         friendRequests.filter { it.id !in dismissedRequestIds }

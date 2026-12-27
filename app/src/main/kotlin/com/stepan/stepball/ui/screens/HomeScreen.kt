@@ -100,13 +100,13 @@ fun HomeScreen(
             difficultyLevel = "Hard",
             iconRes = R.drawable.ic_pitch
         ),
-//        GameMode(
-//            id = "transfer",
-//            title = "Transfer Fee",
-//            description = "Which player moved for the higher transfer fee?",
-//            difficultyLevel = "Medium",
-//
-//        )
+        GameMode(
+            id = "transfer",
+            title = "Guess The Transfer Fee",
+            description = "Guess the initial fee paid for iconic football transfers.",
+            difficultyLevel = "Medium",
+            iconRes = R.drawable.ic_transfer
+        )
     )
 //    val cardColors = listOf(
 //        Color(0xFFE53935).copy(alpha = 0.85f), // Red

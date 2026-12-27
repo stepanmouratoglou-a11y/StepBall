@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "QuizBall"
+rootProject.name = "StepBall"
 include(":app")

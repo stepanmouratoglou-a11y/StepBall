@@ -26,59 +26,6 @@ class FriendsRepository(
     private val requestsCollection get() = firestore.collection(COLLECTION_FRIEND_REQUESTS)
 
     /**
-     * Ensures `users/{uid}` exists and syncs the current player's stats/profile
-     * without overwriting their `friends` array.
-     */
-    suspend fun syncCurrentUserProfile(
-        uid: String,
-        userStats: UserStats,
-        fallbackEmail: String? = null
-    ): Result<String> = runCatching {
-        val docRef = usersCollection.document(uid)
-        val existing = docRef.get().awaitFirestore()
-
-        val profile = userStats.profile
-        val displayName = profile.displayName
-            .ifBlank { userStats.name }
-            .ifBlank { fallbackEmail?.substringBefore("@").orEmpty() }
-            .ifBlank { "Player" }
-
-        val username = profile.username
-            .trim()
-            .removePrefix("@")
-            .lowercase()
-            .ifBlank {
-                fallbackEmail?.substringBefore("@")?.lowercase()?.replace(Regex("[^a-z0-9_]"), "").orEmpty()
-            }
-            .ifBlank {
-                displayName.lowercase().replace(Regex("[^a-z0-9_]"), "")
-            }
-            .ifBlank { "player" }
-
-        val totalXp = ((userStats.currentLevel - 1).coerceAtLeast(0) * 300) + userStats.currentXp
-
-        val data = hashMapOf<String, Any>(
-            FIELD_UID to uid,
-            FIELD_DISPLAY_NAME to displayName,
-            FIELD_USERNAME to username,
-            FIELD_LEVEL to userStats.currentLevel,
-            FIELD_XP to totalXp,
-            FIELD_STREAK_DAYS to userStats.streakDays,
-            FIELD_PUBLIC_PROFILE to profile.publicProfile
-        )
-
-        if (!existing.exists() || existing.get(FIELD_FRIENDS) == null) {
-            data[FIELD_FRIENDS] = emptyList<String>()
-        }
-
-        docRef.set(data, SetOptions.merge()).awaitFirestore()
-        Log.d(TAG, "Synced user profile uid=$uid username=$username")
-        username
-    }.onFailure { err ->
-        Log.e(TAG, "Failed to sync user profile uid=$uid", err)
-    }
-
-    /**
      * Observes accepted friends for [uid] in real time by listening both to
      * `users/{uid}.friends` AND to each friend's profile document so XP/level/name
      * updates appear immediately without manual polling.

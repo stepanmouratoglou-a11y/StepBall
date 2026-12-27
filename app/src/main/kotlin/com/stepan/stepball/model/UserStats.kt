@@ -25,6 +25,7 @@ data class UserStats(
     val rankTitle: String = "Rookie Striker",
     val currentLevel: Int = 1,
     val currentXp: Int = 0,
+    val totalXp: Int = 0,
     val xpForNextLevel: Int = 300,
     val streakDays: Int = 0,
     val bestStreak: Int = 0,
