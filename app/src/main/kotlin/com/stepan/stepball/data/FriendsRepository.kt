@@ -8,7 +8,9 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
+import com.stepan.stepball.model.BannerTheme
 import com.stepan.stepball.model.FriendEntry
+import com.stepan.stepball.model.FriendFullProfile
 import com.stepan.stepball.model.FriendRequest
 import com.stepan.stepball.model.UserStats
 import kotlinx.coroutines.channels.awaitClose
@@ -294,21 +296,124 @@ class FriendsRepository(
         return results.sortedByDescending { it.seasonScore }
     }
 
+    /**
+     * Live listener on a friend's full public profile document (`users/{friendUid}`),
+     * including their cloud-synced profile photo, banner image, bio, favorite club, and stats.
+     */
+    fun observeFriendProfile(friendUid: String): Flow<FriendFullProfile?> = callbackFlow {
+        if (friendUid.isBlank()) {
+            trySend(null)
+            close()
+            return@callbackFlow
+        }
+        val registration = usersCollection.document(friendUid).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.w(TAG, "observeFriendProfile error for $friendUid", error)
+                return@addSnapshotListener
+            }
+            if (snapshot == null || !snapshot.exists()) {
+                trySend(null)
+            } else {
+                trySend(snapshot.toFriendFullProfile())
+            }
+        }
+        awaitClose { registration.remove() }
+    }
+
     private fun DocumentSnapshot.toFriendEntry(accentIndex: Int): FriendEntry {
         val uid = getString(FIELD_UID).orEmpty().ifBlank { id }
         val name = getString(FIELD_DISPLAY_NAME).orEmpty().ifBlank { "Player" }
         val username = getString(FIELD_USERNAME).orEmpty()
             .ifBlank { name.lowercase().replace(Regex("[^a-z0-9_]"), "") }
         val xp = getLong(FIELD_XP)?.toInt() ?: 0
+        val photoData = getString(FIELD_PROFILE_PHOTO_DATA)?.takeIf { it.isNotBlank() }
+        if (photoData != null) {
+            UserPhotoCache.put(uid, photoData)
+        }
+        val rawOnline = getBoolean(PresenceRepository.FIELD_IS_ONLINE) ?: false
+        val lastActiveAt = getLong(PresenceRepository.FIELD_LAST_ACTIVE_AT) ?: 0L
         return FriendEntry(
             id = uid,
             displayName = name,
             username = username,
-            initials = computeInitials(name),
+            initials = getString("initials")?.ifBlank { computeInitials(name) } ?: computeInitials(name),
             seasonScore = xp,
             isCurrentUser = false,
-            accentIndex = accentIndex
+            accentIndex = accentIndex,
+            profilePhotoData = photoData,
+            isOnline = PresenceRepository.isCurrentlyOnline(rawOnline, lastActiveAt),
+            lastActiveAt = lastActiveAt
         )
+    }
+
+    private fun DocumentSnapshot.toFriendFullProfile(): FriendFullProfile {
+        val uid = getString(FIELD_UID).orEmpty().ifBlank { id }
+        val name = getString(FIELD_DISPLAY_NAME).orEmpty().ifBlank { "Player" }
+        val username = getString(FIELD_USERNAME).orEmpty()
+            .trim()
+            .removePrefix("@")
+            .ifBlank { name.lowercase().replace(Regex("[^a-z0-9_]"), "") }
+        val initials = getString("initials")?.ifBlank { computeInitials(name) } ?: computeInitials(name)
+        val totalXp = (getLong(FIELD_XP)?.toInt() ?: 0).coerceAtLeast(0)
+        val (derivedLevel, progressXp) = deriveLevelFromTotalXp(totalXp)
+        val storedLevel = getLong(FIELD_LEVEL)?.toInt()
+        val level = if (totalXp == 0 && storedLevel != null && storedLevel > 1) storedLevel else derivedLevel
+        val xpNeeded = xpRequiredForLevel(level)
+
+        val totalCorrect = getLong("totalCorrect")?.toInt() ?: 0
+        val totalQuestions = getLong("totalQuestions")?.toInt() ?: 0
+        val accuracy = if (totalQuestions > 0) ((totalCorrect.toFloat() / totalQuestions) * 100f).toInt() else 0
+
+        val bannerTheme = getString("bannerTheme")?.let { themeName ->
+            runCatching { BannerTheme.valueOf(themeName) }.getOrNull()
+        } ?: BannerTheme.CRIMSON
+
+        val photoData = getString(FIELD_PROFILE_PHOTO_DATA)?.takeIf { it.isNotBlank() }
+        val bannerData = getString(FIELD_BANNER_IMAGE_DATA)?.takeIf { it.isNotBlank() }
+        if (photoData != null) {
+            UserPhotoCache.put(uid, photoData)
+        }
+
+        val streakDays = getLong(FIELD_STREAK_DAYS)?.toInt() ?: 0
+        val bestStreak = maxOf(getLong("bestStreak")?.toInt() ?: 0, streakDays)
+        val rawOnline = getBoolean(PresenceRepository.FIELD_IS_ONLINE) ?: false
+        val lastActiveAt = getLong(PresenceRepository.FIELD_LAST_ACTIVE_AT) ?: 0L
+
+        return FriendFullProfile(
+            uid = uid,
+            displayName = name,
+            username = username,
+            initials = initials,
+            playerTitle = getString("playerTitle").orEmpty().ifBlank { "Rookie" },
+            favoriteClub = getString("favoriteClub").orEmpty(),
+            bio = getString("bio").orEmpty(),
+            bannerTheme = bannerTheme,
+            profilePhotoData = photoData,
+            bannerImageData = bannerData,
+            isOnline = PresenceRepository.isCurrentlyOnline(rawOnline, lastActiveAt),
+            lastActiveAt = lastActiveAt,
+            level = level,
+            currentXp = progressXp,
+            xpForNextLevel = xpNeeded,
+            totalXp = totalXp,
+            streakDays = streakDays,
+            bestStreak = bestStreak,
+            gamesPlayed = getLong("gamesPlayed")?.toInt() ?: 0,
+            accuracyPercent = accuracy,
+            dailyWins = getLong("dailyWins")?.toInt() ?: 0
+        )
+    }
+
+    private fun xpRequiredForLevel(level: Int): Int = 300 + ((level.coerceAtLeast(1) - 1) * 150)
+
+    private fun deriveLevelFromTotalXp(totalXp: Int): Pair<Int, Int> {
+        var lvl = 1
+        var remaining = totalXp.coerceAtLeast(0)
+        while (remaining >= xpRequiredForLevel(lvl)) {
+            remaining -= xpRequiredForLevel(lvl)
+            lvl += 1
+        }
+        return lvl to remaining
     }
 
     private fun computeInitials(name: String): String {
@@ -333,6 +438,8 @@ class FriendsRepository(
         private const val FIELD_STREAK_DAYS = "streakDays"
         private const val FIELD_PUBLIC_PROFILE = "publicProfile"
         private const val FIELD_FRIENDS = "friends"
+        private const val FIELD_PROFILE_PHOTO_DATA = "profilePhotoData"
+        private const val FIELD_BANNER_IMAGE_DATA = "bannerImageData"
 
         private const val FIELD_FROM_UID = "fromUid"
         private const val FIELD_FROM_NAME = "fromName"

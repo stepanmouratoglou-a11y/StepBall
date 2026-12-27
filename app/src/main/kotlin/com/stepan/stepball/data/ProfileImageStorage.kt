@@ -6,16 +6,23 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.Base64
+import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.resume
 
 object ProfileImageStorage {
 
@@ -23,6 +30,15 @@ object ProfileImageStorage {
     private const val AVATAR_MAX_PX = 512
     private const val BANNER_MAX_PX = 1280
     private const val JPEG_QUALITY = 88
+
+    const val CLOUD_AVATAR_MAX_PX = 256
+    const val CLOUD_AVATAR_QUALITY = 74
+    const val CLOUD_BANNER_MAX_PX = 720
+    const val CLOUD_BANNER_QUALITY = 70
+    const val BASE64_PREFIX = "b64:"
+
+    // Lightweight in-memory decoded bitmap cache (up to 40 avatars/banners)
+    private val bitmapCache = LruCache<Int, ImageBitmap>(40)
 
     private fun imagesDir(context: Context): File =
         File(context.filesDir, DIR_NAME).apply { mkdirs() }
@@ -32,6 +48,35 @@ object ProfileImageStorage {
 
     suspend fun saveBannerImage(context: Context, sourceUri: Uri, previousPath: String?): String? =
         saveImage(context, sourceUri, "banner", BANNER_MAX_PX, previousPath)
+
+    /**
+     * Compresses a local image file (or keeps an existing cloud `b64:` string) into a compact
+     * Base64-encoded JPEG string suitable for syncing inside `users/{uid}` in Firestore.
+     */
+    suspend fun encodeImageForCloud(
+        path: String?,
+        maxDimension: Int,
+        quality: Int
+    ): String? = withContext(Dispatchers.IO) {
+        if (path.isNullOrBlank()) return@withContext null
+        if (path.startsWith(BASE64_PREFIX)) return@withContext path
+
+        val file = File(path)
+        if (!file.exists()) return@withContext null
+
+        runCatching {
+            val decoded = BitmapFactory.decodeFile(file.absolutePath) ?: return@withContext null
+            val scaled = scaleDownIfNeeded(decoded, maxDimension)
+            if (scaled !== decoded) decoded.recycle()
+
+            val baos = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+            scaled.recycle()
+
+            val bytes = baos.toByteArray()
+            "$BASE64_PREFIX${Base64.encodeToString(bytes, Base64.NO_WRAP)}"
+        }.getOrNull()
+    }
 
     private suspend fun saveImage(
         context: Context,
@@ -65,7 +110,7 @@ object ProfileImageStorage {
     }
 
     fun deleteIfManaged(context: Context, path: String?) {
-        if (path.isNullOrBlank()) return
+        if (path.isNullOrBlank() || path.startsWith(BASE64_PREFIX)) return
         val dir = imagesDir(context)
         val file = File(path)
         if (file.parentFile?.absolutePath == dir.absolutePath && file.exists()) {
@@ -73,13 +118,35 @@ object ProfileImageStorage {
         }
     }
 
+    /**
+     * Loads an [ImageBitmap] from either a local file path OR a cloud-synced `b64:` string.
+     */
     suspend fun loadBitmapFromPath(path: String?): ImageBitmap? = withContext(Dispatchers.IO) {
         if (path.isNullOrBlank()) return@withContext null
-        val file = File(path)
-        if (!file.exists()) return@withContext null
-        runCatching {
-            BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
-        }.getOrNull()
+        val cacheKey = path.hashCode()
+        bitmapCache.get(cacheKey)?.let { return@withContext it }
+
+        val loaded = if (path.startsWith(BASE64_PREFIX)) {
+            runCatching {
+                val raw = path.removePrefix(BASE64_PREFIX)
+                val bytes = Base64.decode(raw, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        } else {
+            val file = File(path)
+            if (!file.exists()) {
+                null
+            } else {
+                runCatching {
+                    BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
+
+        if (loaded != null) {
+            bitmapCache.put(cacheKey, loaded)
+        }
+        loaded
     }
 
     suspend fun loadBitmapFromUri(context: Context, uri: Uri?, maxDimension: Int): ImageBitmap? =
@@ -161,6 +228,52 @@ object ProfileImageStorage {
     }
 }
 
+/**
+ * In-memory cache of `uid -> profilePhotoData` fetched from `users/{uid}` in Firestore
+ * so online match screens can show opponents' profile photos smoothly without duplicating
+ * image blobs inside `online_rooms`.
+ */
+object UserPhotoCache {
+    private const val EMPTY_SENTINEL = "__NO_PHOTO__"
+    private val cache = ConcurrentHashMap<String, String>()
+
+    fun put(uid: String, photoData: String?) {
+        if (uid.isBlank()) return
+        cache[uid] = photoData?.takeIf { it.isNotBlank() } ?: EMPTY_SENTINEL
+    }
+
+    suspend fun getOrFetch(uid: String): String? {
+        if (uid.isBlank()) return null
+        cache[uid]?.let { cached ->
+            return if (cached == EMPTY_SENTINEL) null else cached
+        }
+        val fetched = fetchFromFirestore(uid)
+        cache[uid] = fetched?.takeIf { it.isNotBlank() } ?: EMPTY_SENTINEL
+        return fetched?.takeIf { it.isNotBlank() }
+    }
+
+    private suspend fun fetchFromFirestore(uid: String): String? =
+        suspendCancellableCoroutine { continuation ->
+            FirebaseFirestore.getInstance()
+                .collection("users")
+                .document(uid)
+                .get()
+                .addOnSuccessListener { snap ->
+                    if (continuation.isActive) {
+                        continuation.resume(snap.getString("profilePhotoData"))
+                    }
+                }
+                .addOnFailureListener {
+                    if (continuation.isActive) {
+                        continuation.resume(null)
+                    }
+                }
+                .addOnCanceledListener {
+                    continuation.cancel()
+                }
+        }
+}
+
 @Composable
 fun rememberProfileImageBitmap(
     path: String?,
@@ -174,5 +287,17 @@ fun rememberProfileImageBitmap(
         } else {
             ProfileImageStorage.loadBitmapFromPath(path)
         }
+    }
+}
+
+@Composable
+fun rememberUserAvatarBitmap(
+    uid: String?,
+    photoData: String? = null
+): State<ImageBitmap?> {
+    return produceState<ImageBitmap?>(initialValue = null, key1 = uid, key2 = photoData) {
+        val resolvedData = photoData?.takeIf { it.isNotBlank() }
+            ?: uid?.takeIf { it.isNotBlank() }?.let { UserPhotoCache.getOrFetch(it) }
+        value = ProfileImageStorage.loadBitmapFromPath(resolvedData)
     }
 }
