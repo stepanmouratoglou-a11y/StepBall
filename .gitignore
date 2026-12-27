@@ -29,3 +29,4 @@ proguard/
 *.hprof
 .navigation/
 lint/outputs/
+app/google-services.json
