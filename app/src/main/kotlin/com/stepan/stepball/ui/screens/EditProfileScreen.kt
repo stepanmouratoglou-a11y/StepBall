@@ -81,7 +81,9 @@ fun EditProfileScreen(
 ) {
     var displayName by remember(initialProfile) { mutableStateOf(initialProfile.displayName) }
     var initials by remember(initialProfile) { mutableStateOf(initialProfile.initials) }
-    var username by remember(initialProfile) { mutableStateOf(initialProfile.username) }
+    var username by remember(initialProfile) {
+        mutableStateOf(initialProfile.username.trim().removePrefix("@"))
+    }
     var playerTitle by remember(initialProfile) { mutableStateOf(initialProfile.playerTitle) }
     var favoriteClub by remember(initialProfile) { mutableStateOf(initialProfile.favoriteClub) }
     var bio by remember(initialProfile) { mutableStateOf(initialProfile.bio) }
@@ -445,8 +447,11 @@ fun EditProfileScreen(
                     ProfileInputField(
                         label = "Username",
                         value = username,
-                        onValueChange = { username = it },
-                        placeholder = "@username"
+                        onValueChange = { input ->
+                            username = input.removePrefix("@").replace(" ", "").lowercase()
+                        },
+                        placeholder = "username",
+                        prefix = "@"
                     )
 
                     ProfileInputField(
@@ -627,6 +632,7 @@ private fun ProfileInputField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String = "",
+    prefix: String? = null,
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     minHeight: Int = 46,
@@ -655,16 +661,29 @@ private fun ProfileInputField(
                     fontWeight = if (textAlign == TextAlign.Center) FontWeight.Bold else FontWeight.Normal
                 ),
                 decorationBox = { innerTextField ->
-                    Box {
-                        if (value.isEmpty() && placeholder.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!prefix.isNullOrEmpty()) {
                             Text(
-                                text = placeholder,
-                                style = MaterialTheme.typography.bodyMedium.copy(textAlign = textAlign),
-                                color = OnSurfaceVariant.copy(alpha = 0.55f),
-                                modifier = Modifier.fillMaxWidth()
+                                text = prefix,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Primary
                             )
                         }
-                        innerTextField()
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (value.isEmpty() && placeholder.isNotEmpty()) {
+                                Text(
+                                    text = placeholder,
+                                    style = MaterialTheme.typography.bodyMedium.copy(textAlign = textAlign),
+                                    color = OnSurfaceVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            innerTextField()
+                        }
                     }
                 },
                 modifier = Modifier

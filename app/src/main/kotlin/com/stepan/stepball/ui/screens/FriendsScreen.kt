@@ -27,12 +27,14 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +78,7 @@ import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.MonoMedium
 import com.stepan.stepball.ui.theme.MonoSmall
 import com.stepan.stepball.ui.theme.OnBackground
+import com.stepan.stepball.ui.theme.OnErrorContainer
 import com.stepan.stepball.ui.theme.OnSurface
 import com.stepan.stepball.ui.theme.OnSurfaceVariant
 import com.stepan.stepball.ui.theme.OutlineVariant
@@ -89,6 +93,7 @@ import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 import com.stepan.stepball.ui.theme.Tertiary
 import com.stepan.stepball.ui.theme.Tertiary10
 import com.stepan.stepball.ui.theme.Tertiary95
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -97,15 +102,18 @@ fun FriendsScreen(
     userStats: UserStats,
     friends: List<FriendEntry> = emptyList(),
     friendRequests: List<FriendRequest> = emptyList(),
+    userEmail: String? = null,
+    isSignedIn: Boolean = false,
     onHomeClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
     onAcceptRequest: (FriendRequest) -> Unit = {},
     onDeclineRequest: (FriendRequest) -> Unit = {},
     onChallengeFriend: (FriendEntry) -> Unit = {},
-    onSendInvite: (String) -> Unit = {},
+    onSendInvite: suspend (String) -> Result<String> = { Result.failure(IllegalStateException("Sign in to add friends.")) },
     modifier: Modifier = Modifier
 ) {
     val clipboardManager = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
 
     var searchQuery by remember { mutableStateOf("") }
     var showInviteDialog by remember { mutableStateOf(false) }
@@ -115,21 +123,24 @@ fun FriendsScreen(
     var acceptedFriends by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
 
     val profile = userStats.profile
-    val currentDisplayName = profile.displayName.ifBlank { userStats.name }.ifBlank { "Player" }
+    val currentDisplayName = profile.displayName
+        .ifBlank { userStats.name }
+        .ifBlank { userEmail?.substringBefore("@").orEmpty() }
+        .ifBlank { "Player" }
     val currentInitials = profile.initials
         .ifBlank { userStats.initials }
         .ifBlank { currentDisplayName.take(2).uppercase() }
     val currentUsername = profile.username
         .trim()
         .removePrefix("@")
-        .ifBlank { currentDisplayName.lowercase().replace(Regex("[^a-z0-9]"), "") }
+        .lowercase()
+        .ifBlank {
+            userEmail?.substringBefore("@")?.lowercase()?.replace(Regex("[^a-z0-9_]"), "").orEmpty()
+        }
+        .ifBlank { currentDisplayName.lowercase().replace(Regex("[^a-z0-9_]"), "") }
         .ifBlank { "player" }
     val currentSeasonScore = remember(userStats.currentLevel, userStats.currentXp) {
         ((userStats.currentLevel - 1).coerceAtLeast(0) * 300) + userStats.currentXp
-    }
-    val inviteCode = remember(currentUsername, userStats.currentLevel) {
-        val tag = currentUsername.uppercase().take(6).ifBlank { "PLAYER" }
-        "QB-$tag-${userStats.currentLevel.coerceAtLeast(1)}"
     }
 
     val visibleRequests = remember(friendRequests, dismissedRequestIds) {
@@ -509,7 +520,7 @@ fun FriendsScreen(
                                             color = OnSurface
                                         )
                                         Text(
-                                            text = "Invite friends with your code or @username to compete on the leaderboard.",
+                                            text = "Invite friends using their username to compete on the leaderboard.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = OnSurfaceVariant
                                         )
@@ -533,17 +544,24 @@ fun FriendsScreen(
 
     if (showInviteDialog) {
         InviteFriendDialog(
-            inviteCode = inviteCode,
+            yourUsername = "@$currentUsername",
+            isSignedIn = isSignedIn,
             onDismiss = { showInviteDialog = false },
-            onCopyCode = {
-                clipboardManager.setText(AnnotatedString(inviteCode))
-                toastMessage = "Invite code $inviteCode copied"
+            onCopyUsername = {
+                clipboardManager.setText(AnnotatedString("@$currentUsername"))
+                toastMessage = "Username @$currentUsername copied"
             },
-            onSendUsernameInvite = { handle ->
-                val normalized = handle.trim().let { if (it.startsWith("@")) it else "@$it" }
-                onSendInvite(normalized)
-                toastMessage = "Friend invite sent to $normalized"
-                showInviteDialog = false
+            onSendInvite = { username, onResult ->
+                scope.launch {
+                    val result = onSendInvite(username)
+                    result.onSuccess { targetName ->
+                        toastMessage = "Friend request sent to $targetName"
+                        showInviteDialog = false
+                        onResult(null)
+                    }.onFailure { err ->
+                        onResult(err.localizedMessage ?: "Could not send friend request.")
+                    }
+                }
             }
         )
     }
@@ -800,13 +818,16 @@ private fun LeaderboardFriendRow(
 
 @Composable
 private fun InviteFriendDialog(
-    inviteCode: String,
+    yourUsername: String,
+    isSignedIn: Boolean,
     onDismiss: () -> Unit,
-    onCopyCode: () -> Unit,
-    onSendUsernameInvite: (String) -> Unit
+    onCopyUsername: () -> Unit,
+    onSendInvite: (username: String, onError: (String?) -> Unit) -> Unit
 ) {
     var usernameInput by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf(false) }
+    var isSending by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -855,7 +876,7 @@ private fun InviteFriendDialog(
                     }
                 }
 
-                // Shareable Invite Code
+                // Shareable Username
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -871,12 +892,12 @@ private fun InviteFriendDialog(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Your invite code",
+                                text = "Your username",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = OnSurfaceVariant
                             )
                             Text(
-                                text = inviteCode,
+                                text = yourUsername,
                                 style = MonoMedium,
                                 color = Primary
                             )
@@ -887,7 +908,7 @@ private fun InviteFriendDialog(
                                 .clip(FullRoundedShape)
                                 .clickable {
                                     copied = true
-                                    onCopyCode()
+                                    onCopyUsername()
                                 },
                             shape = FullRoundedShape,
                             color = SurfaceContainerLowest,
@@ -914,7 +935,36 @@ private fun InviteFriendDialog(
                     }
                 }
 
-                // Add by username
+                // Error banner inside dialog
+                AnimatedVisibility(visible = errorText != null) {
+                    errorText?.let { msg ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = ErrorContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(AppSpacing.GutterMd),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = Error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = OnErrorContainer
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Add by username (@ auto-prefixed by the system)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "Add by username",
@@ -923,15 +973,26 @@ private fun InviteFriendDialog(
                     )
                     OutlinedTextField(
                         value = usernameInput,
-                        onValueChange = { usernameInput = it },
+                        onValueChange = { input ->
+                            usernameInput = input.removePrefix("@").replace(" ", "").lowercase()
+                            errorText = null
+                        },
+                        prefix = {
+                            Text(
+                                text = "@",
+                                style = MonoMedium,
+                                color = Primary
+                            )
+                        },
                         placeholder = {
                             Text(
-                                text = "@username",
+                                text = "username",
                                 style = MonoMedium,
                                 color = OnSurfaceVariant
                             )
                         },
                         singleLine = true,
+                        enabled = !isSending && isSignedIn,
                         textStyle = MonoMedium.copy(color = OnSurface),
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -947,11 +1008,16 @@ private fun InviteFriendDialog(
 
                 Button(
                     onClick = {
-                        if (usernameInput.isNotBlank()) {
-                            onSendUsernameInvite(usernameInput)
+                        if (usernameInput.isNotBlank() && !isSending) {
+                            isSending = true
+                            errorText = null
+                            onSendInvite(usernameInput.trim()) { err ->
+                                isSending = false
+                                errorText = err
+                            }
                         }
                     },
-                    enabled = usernameInput.isNotBlank(),
+                    enabled = isSignedIn && usernameInput.isNotBlank() && !isSending,
                     shape = FullRoundedShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Primary,
@@ -963,10 +1029,18 @@ private fun InviteFriendDialog(
                         .fillMaxWidth()
                         .height(50.dp)
                 ) {
-                    Text(
-                        text = "Send friend invite",
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                    if (isSending) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    } else {
+                        Text(
+                            text = if (isSignedIn) "Send friend invite" else "Sign in to add friends",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
             }
         }

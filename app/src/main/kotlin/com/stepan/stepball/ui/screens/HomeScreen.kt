@@ -71,13 +71,14 @@ fun HomeScreen(
             difficultyLevel = "Medium",
             iconRes = R.drawable.ic_stadium
         ),
+        /*
         GameMode(
             id = "logo",
             title = "Guess The Logo",
             description = "Identify the club logo.",
             difficultyLevel = "Medium",
             iconRes = R.drawable.ic_shield
-        ),
+        ),*/
         GameMode(
             id = "career",
             title = "Career Path",
@@ -91,6 +92,13 @@ fun HomeScreen(
             description = "Match iconic players to their shirt numbers.",
             difficultyLevel = "Hard",
             iconRes = R.drawable.ic_jersey
+        ),
+        GameMode(
+            id = "missing_xi",
+            title = "Missing Player from Starting XI",
+            description = "Spot the missing starter from iconic tournament lineups.",
+            difficultyLevel = "Hard",
+            iconRes = R.drawable.ic_pitch
         ),
 //        GameMode(
 //            id = "transfer",
