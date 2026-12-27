@@ -20,6 +20,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+import kotlin.random.Random
+
 class PrivateRoomRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
@@ -271,7 +273,49 @@ class PrivateRoomRepository(
                 }
 
                 else -> {
-                    throw IllegalStateException("Unsupported online game mode: ${mode.title}")
+                    if (!mode.isQuizDuel) {
+                        throw IllegalStateException("Unsupported online game mode: ${mode.title}")
+                    }
+                    val host = lobby.participants.firstOrNull { it.uid == lobby.hostUid }
+                        ?: lobby.participants.firstOrNull()
+                        ?: error("Room has no host.")
+                    val guest = lobby.participants.firstOrNull { it.uid != host.uid }
+                    val now = System.currentTimeMillis()
+                    val seed = Random(System.nanoTime()).nextLong()
+
+                    val updates = hashMapOf<String, Any>(
+                        "modeId" to mode.id,
+                        "maxPlayers" to 2,
+                        "status" to if (guest != null) {
+                            OnlineQuizDuelRepository.STATUS_PLAYING
+                        } else {
+                            OnlineQuizDuelRepository.STATUS_WAITING
+                        },
+                        "quizSeed" to seed,
+                        "roundNumber" to 1,
+                        "startedAt" to if (guest != null) now else 0L,
+                        "hostUid" to host.uid,
+                        "hostName" to host.displayName,
+                        "hostInitials" to host.initials,
+                        "hostAnswered" to 0,
+                        "hostCorrect" to 0,
+                        "hostFinished" to false,
+                        "hostDurationMs" to 0L,
+                        "guestUid" to (guest?.uid ?: ""),
+                        "guestName" to (guest?.displayName ?: ""),
+                        "guestInitials" to (guest?.initials ?: ""),
+                        "guestAnswered" to 0,
+                        "guestCorrect" to 0,
+                        "guestFinished" to false,
+                        "guestDurationMs" to 0L,
+                        "winnerUid" to "",
+                        "winReason" to "",
+                        "lastReactionFromUid" to "",
+                        "lastReactionFromName" to "",
+                        "lastReactionEmoji" to "",
+                        "lastReactionAt" to 0L
+                    )
+                    tx.update(docRef, updates)
                 }
             }
         }.awaitLobby()

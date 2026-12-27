@@ -42,10 +42,6 @@ object RoomCodeGenerator {
         return randomCandidate(FALLBACK_CODE_LENGTH)
     }
 
-    /**
-     * Normalizes user-typed room codes so inputs like `7k4m9p`, `qb7k4m9p`, `QB-7K4M9P`,
-     * or legacy `719` all resolve consistently to `QB-XXXXXX` (or `QB-719`).
-     */
     fun normalize(raw: String): String {
         val cleaned = raw.trim()
             .uppercase()

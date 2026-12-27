@@ -31,7 +31,9 @@ class OnlineGameMode(
     difficultyLevel: String,
     @param:DrawableRes iconRes: Int,
     val maxPlayers: Int = 2,
-    val playerFormatLabel: String = "1v1 Multiplayer"
+    val playerFormatLabel: String = "1v1 Multiplayer",
+    val isHot: Boolean = false,
+    val isQuizDuel: Boolean = false
 ) : GameMode(
     id = id,
     title = title,
@@ -40,15 +42,84 @@ class OnlineGameMode(
     iconRes = iconRes
 )
 
-val onlineGameModes: List<OnlineGameMode> = listOf(
+/**
+ * Single source of truth for all offline quiz modes (used by HomeScreen and exposed online as 1v1 duels).
+ */
+val offlineGameModes: List<GameMode> = listOf(
+    GameMode(
+        id = "player",
+        title = "Guess The Player",
+        description = "Identify the footballer from silhouettes and stats.",
+        difficultyLevel = "Easy",
+        iconRes = R.drawable.ic_account
+    ),
+    GameMode(
+        id = "stadium",
+        title = "Guess The Stadium",
+        description = "Match iconic grounds to home clubs.",
+        difficultyLevel = "Medium",
+        iconRes = R.drawable.ic_stadium
+    ),
+    GameMode(
+        id = "career",
+        title = "Career Path",
+        description = "Guess the footballer from their club timeline.",
+        difficultyLevel = "Medium",
+        iconRes = R.drawable.ic_career_path
+    ),
+    GameMode(
+        id = "number",
+        title = "Guess The Number",
+        description = "Match iconic players to their shirt numbers.",
+        difficultyLevel = "Hard",
+        iconRes = R.drawable.ic_jersey
+    ),
+    GameMode(
+        id = "missing_xi",
+        title = "Missing Player from Starting XI",
+        description = "Spot the missing starter from iconic tournament lineups.",
+        difficultyLevel = "Hard",
+        iconRes = R.drawable.ic_pitch
+    ),
+    GameMode(
+        id = "transfer",
+        title = "Guess The Transfer Fee",
+        description = "Guess the initial fee paid for iconic football transfers.",
+        difficultyLevel = "Medium",
+        iconRes = R.drawable.ic_transfer
+    ),
+    GameMode(
+        id = "impostor",
+        title = "Who's the Impostor?",
+        description = "Three share a hidden connection. Spot the one who doesn't belong.",
+        difficultyLevel = "Hard",
+        iconRes = R.drawable.ic_impostor
+    )
+)
+
+fun GameMode.toOnlineQuizMode(): OnlineGameMode = OnlineGameMode(
+    id = id,
+    title = title,
+    description = description,
+    difficultyLevel = difficultyLevel,
+    iconRes = iconRes,
+    maxPlayers = 2,
+    playerFormatLabel = "1v1 Quiz Duel",
+    isHot = false,
+    isQuizDuel = true
+)
+
+val hotOnlineGameModes: List<OnlineGameMode> = listOf(
     OnlineGameMode(
         id = "tiki_taka",
         title = "Tiki Taka",
-        description = "Clubs × Nationalities • 3×3 grid",
+        description = "Clubs, Nations & Trophies • 3×3 grid",
         difficultyLevel = "Hard",
         iconRes = R.drawable.ic_tiki_taka,
         maxPlayers = 2,
-        playerFormatLabel = "1v1 • 2 Players"
+        playerFormatLabel = "1v1 • 2 Players",
+        isHot = true,
+        isQuizDuel = false
     ),
     OnlineGameMode(
         id = "find_imposter",
@@ -57,9 +128,14 @@ val onlineGameModes: List<OnlineGameMode> = listOf(
         difficultyLevel = "Medium",
         iconRes = R.drawable.ic_impostor,
         maxPlayers = 8,
-        playerFormatLabel = "3–8 Players"
+        playerFormatLabel = "3–8 Players",
+        isHot = true,
+        isQuizDuel = false
     )
 )
+
+val onlineGameModes: List<OnlineGameMode> =
+    hotOnlineGameModes + offlineGameModes.map { it.toOnlineQuizMode() }
 /*
 
 Transfer Fee Trivia: "Which player moved for the higher transfer fee?" (Higher/Lower style).

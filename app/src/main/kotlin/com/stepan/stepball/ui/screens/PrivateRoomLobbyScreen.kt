@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +68,8 @@ import com.stepan.stepball.data.TikiTakaEngine
 import com.stepan.stepball.model.FriendEntry
 import com.stepan.stepball.model.OnlineGameMode
 import com.stepan.stepball.model.onlineGameModes
+import com.stepan.stepball.ui.components.OnlineModeSelectorBox
+import com.stepan.stepball.ui.components.PlayerAvatar
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Error
 import com.stepan.stepball.ui.theme.ErrorContainer
@@ -230,16 +234,16 @@ fun PrivateRoomLobbyScreen(
         } else {
             val tooManyPlayers = selectedMode != null && lobby.participants.size > selectedMode.maxPlayers
 
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = AppSpacing.GutterMd),
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = AppSpacing.GutterMd),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterLg)
             ) {
                 // Error / Status Feedback
                 errorMessage?.let { msg ->
+                    item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
@@ -273,9 +277,11 @@ fun PrivateRoomLobbyScreen(
                             )
                         }
                     }
+                    }
                 }
 
                 statusMessage?.let { msg ->
+                    item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
@@ -301,9 +307,11 @@ fun PrivateRoomLobbyScreen(
                             )
                         }
                     }
+                    }
                 }
 
                 // 2. Players in Room Section
+                item {
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -362,25 +370,16 @@ fun PrivateRoomLobbyScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(bg)
-                                                .border(
-                                                    width = if (isPlayerHost) 2.dp else 1.dp,
-                                                    color = if (isPlayerHost) Primary else OutlineVariant,
-                                                    shape = CircleShape
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = participant.initials.ifBlank { "PL" },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = fg
-                                            )
-                                        }
+                                        PlayerAvatar(
+                                            uid = participant.uid,
+                                            initials = participant.initials.ifBlank { "PL" },
+                                            backgroundColor = bg,
+                                            contentColor = fg,
+                                            size = 40.dp,
+                                            borderColor = if (isPlayerHost) Primary else OutlineVariant,
+                                            borderWidth = if (isPlayerHost) 2.dp else 1.dp,
+                                            textStyle = MaterialTheme.typography.labelSmall
+                                        )
                                         Text(
                                             text = if (isPlayerHost) "Host" else participant.displayName.substringBefore(" "),
                                             style = MaterialTheme.typography.labelSmall,
@@ -423,8 +422,10 @@ fun PrivateRoomLobbyScreen(
                         }
                     }
                 }
+                }
 
                 // 3. Choose an Online Game Section
+                item {
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -451,97 +452,23 @@ fun PrivateRoomLobbyScreen(
                         color = OnSurfaceVariant
                     )
 
-                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)) {
-                        modes.forEach { mode ->
-                            val isSelected = selectedMode?.id == mode.id
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .clickable(enabled = isHost && !isLaunching) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                        errorMessage = null
-                                        scope.launch {
-                                            repository.selectGameMode(roomCode, mode)
-                                                .onFailure { err ->
-                                                    errorMessage = err.localizedMessage
-                                                        ?: "Could not select ${mode.title}."
-                                                }
-                                        }
-                                    },
-                                shape = RoundedCornerShape(20.dp),
-                                color = SurfaceContainerLowest,
-                                border = BorderStroke(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) Primary else OutlineVariant
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(AppSpacing.GutterMd),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(44.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(if (isSelected) Primary95 else SurfaceContainerLow),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(id = mode.iconRes),
-                                                contentDescription = mode.title,
-                                                tint = Primary,
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                        }
-                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text(
-                                                text = mode.title,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = OnSurface
-                                            )
-                                            Text(
-                                                text = mode.description,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = OnSurfaceVariant
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(FullRoundedShape)
-                                                    .background(Secondary95)
-                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                                            ) {
-                                                Text(
-                                                    text = "Max ${mode.maxPlayers} players",
-                                                    style = MonoSmall,
-                                                    color = Secondary10
-                                                )
-                                            }
-                                        }
+                    OnlineModeSelectorBox(
+                        modes = modes,
+                        selectedMode = selectedMode,
+                        enabled = isHost && !isLaunching,
+                        showPlayerCapBadge = true,
+                        onSelectMode = { mode ->
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            errorMessage = null
+                            scope.launch {
+                                repository.selectGameMode(roomCode, mode)
+                                    .onFailure { err ->
+                                        errorMessage = err.localizedMessage
+                                            ?: "Could not select ${mode.title}."
                                     }
-
-                                    Icon(
-                                        imageVector = if (isSelected) {
-                                            Icons.Rounded.CheckCircle
-                                        } else {
-                                            Icons.Rounded.RadioButtonUnchecked
-                                        },
-                                        contentDescription = null,
-                                        tint = if (isSelected) Primary else OutlineVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
                             }
                         }
-                    }
+                    )
 
                     if (tooManyPlayers && selectedMode != null) {
                         Surface(
@@ -570,6 +497,7 @@ fun PrivateRoomLobbyScreen(
                             }
                         }
                     }
+                }
                 }
             }
 
@@ -752,7 +680,7 @@ private fun PrivateRoomInviteFriendsDialog(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        friends.forEach { friend ->
+                        friends.sortedByDescending { it.isOnline }.forEach { friend ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -774,20 +702,16 @@ private fun PrivateRoomInviteFriendsDialog(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(CircleShape)
-                                                .background(Primary95),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = friend.initials,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Primary10
-                                            )
-                                        }
+                                        PlayerAvatar(
+                                            uid = friend.id,
+                                            photoData = friend.profilePhotoData,
+                                            initials = friend.initials,
+                                            backgroundColor = Primary95,
+                                            contentColor = Primary10,
+                                            size = 36.dp,
+                                            showOnlineIndicator = true,
+                                            isOnline = friend.isOnline
+                                        )
                                         Column {
                                             Text(
                                                 text = friend.displayName,
@@ -797,9 +721,9 @@ private fun PrivateRoomInviteFriendsDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "@${friend.username}",
+                                                text = if (friend.isOnline) "@${friend.username} • Online" else "@${friend.username}",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = OnSurfaceVariant
+                                                color = if (friend.isOnline) Tertiary else OnSurfaceVariant
                                             )
                                         }
                                     }

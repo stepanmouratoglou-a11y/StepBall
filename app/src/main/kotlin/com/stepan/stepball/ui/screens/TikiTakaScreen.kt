@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -85,11 +86,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.stepan.stepball.data.TikiTakaEngine
 import com.stepan.stepball.data.TikiTakaOnlineRepository
+import com.stepan.stepball.data.TikiTakaTrophies
 import com.stepan.stepball.model.CriterionType
 import com.stepan.stepball.model.GridCriterion
 import com.stepan.stepball.model.GridPlayer
 import com.stepan.stepball.model.TikiTakaCell
 import com.stepan.stepball.model.TikiTakaRoom
+import com.stepan.stepball.ui.components.PlayerAvatar
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Error
 import com.stepan.stepball.ui.theme.ErrorContainer
@@ -128,6 +131,7 @@ fun TikiTakaScreen(
     currentUid: String,
     onlineRepository: TikiTakaOnlineRepository,
     onMatchXpEarned: (won: Boolean, draw: Boolean, xpEarned: Int) -> Unit,
+    onH2HResult: (opponentUid: String, opponentName: String, opponentInitials: String, won: Boolean, draw: Boolean, matchKey: String) -> Unit = { _, _, _, _, _, _ -> },
     onLeaveRoom: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -195,6 +199,12 @@ fun TikiTakaScreen(
                     else -> 15
                 }
                 onMatchXpEarned(won, draw, xp)
+                val oppUid = if (myMark == "X") room.guestUid else room.hostUid
+                val oppName = if (myMark == "X") room.guestName else room.hostName
+                val oppInitials = if (myMark == "X") room.guestInitials else room.hostInitials
+                if (oppUid.isNotBlank() && oppUid != currentUid) {
+                    onH2HResult(oppUid, oppName, oppInitials, won, draw, key)
+                }
             }
         }
     }
@@ -313,13 +323,15 @@ fun TikiTakaScreen(
                 }
             }
         } else {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd, Alignment.CenterVertically)
+                contentPadding = PaddingValues(vertical = AppSpacing.GutterMd),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
             ) {
                 // Player Matchup Row with centered VS badge
+                item {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
@@ -331,6 +343,7 @@ fun TikiTakaScreen(
                         val oActive = isPlaying && room.currentTurn == "O"
 
                         PlayerMatchCard(
+                            uid = room.hostUid,
                             initials = room.hostInitials.ifBlank { "P1" },
                             name = room.hostName.ifBlank { "Host" },
                             roleLabel = if (myMark == "X") "You" else "Opponent",
@@ -343,6 +356,7 @@ fun TikiTakaScreen(
                         )
 
                         PlayerMatchCard(
+                            uid = room.guestUid,
                             initials = room.guestInitials.ifBlank { "?" },
                             name = room.guestName.ifBlank { "Waiting..." },
                             roleLabel = when {
@@ -378,8 +392,10 @@ fun TikiTakaScreen(
                         }
                     }
                 }
+                }
 
                 // Turn Indicator + Countdown Timer + Thin Progress Bar
+                item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -456,8 +472,10 @@ fun TikiTakaScreen(
                         )
                     }
                 }
+                }
 
                 // 4x4 Football 3x3 Grid Matrix
+                item {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -532,84 +550,84 @@ fun TikiTakaScreen(
                         }
                     }
                 }
-            }
-        }
+                }
 
-        // 3. Footer: Subtle Forfeit -> Confirm Forfeit
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = AppSpacing.GutterMd),
-            contentAlignment = Alignment.Center
-        ) {
-            if (!confirmForfeit) {
-                Surface(
+                // 3. Footer: Subtle Forfeit -> Confirm Forfeit (scrolls smoothly with board)
+                item {
+                Box(
                     modifier = Modifier
-                        .clip(FullRoundedShape)
-                        .clickable(enabled = isPlaying || isWaiting) {
-                            if (isWaiting && room != null && room.hostUid == currentUid) {
-                                scope.launch {
-                                    onlineRepository.cancelWaitingRoom(room.roomCode, currentUid)
-                                    onLeaveRoom()
-                                }
-                            } else {
-                                confirmForfeit = true
-                            }
-                        },
-                    shape = FullRoundedShape,
-                    color = Color.Transparent
+                        .fillMaxWidth()
+                        .padding(top = AppSpacing.GutterSm, bottom = AppSpacing.GutterMd),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Flag,
-                            contentDescription = null,
-                            tint = OnSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = if (isWaiting) "Cancel Room" else "Forfeit",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = OnSurfaceVariant
-                        )
+                    if (!confirmForfeit) {
+                        Surface(
+                            modifier = Modifier
+                                .clip(FullRoundedShape)
+                                .clickable(enabled = isPlaying || isWaiting) {
+                                    if (isWaiting && room.hostUid == currentUid) {
+                                        scope.launch {
+                                            onlineRepository.cancelWaitingRoom(room.roomCode, currentUid)
+                                            onLeaveRoom()
+                                        }
+                                    } else {
+                                        confirmForfeit = true
+                                    }
+                                },
+                            shape = FullRoundedShape,
+                            color = Color.Transparent
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Flag,
+                                    contentDescription = null,
+                                    tint = OnSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = if (isWaiting) "Cancel Room" else "Forfeit",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = OnSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            modifier = Modifier
+                                .clip(FullRoundedShape)
+                                .clickable {
+                                    scope.launch {
+                                        onlineRepository.forfeitRoom(room.roomCode, currentUid)
+                                        confirmForfeit = false
+                                    }
+                                },
+                            shape = FullRoundedShape,
+                            color = ErrorContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Flag,
+                                    contentDescription = null,
+                                    tint = Error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Confirm Forfeit",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Error
+                                )
+                            }
+                        }
                     }
                 }
-            } else {
-                Surface(
-                    modifier = Modifier
-                        .clip(FullRoundedShape)
-                        .clickable {
-                            val r = room
-                            if (r != null) {
-                                scope.launch {
-                                    onlineRepository.forfeitRoom(r.roomCode, currentUid)
-                                    confirmForfeit = false
-                                }
-                            }
-                        },
-                    shape = FullRoundedShape,
-                    color = ErrorContainer
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Flag,
-                            contentDescription = null,
-                            tint = Error,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "Confirm Forfeit",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Error
-                        )
-                    }
                 }
             }
         }
@@ -665,6 +683,7 @@ fun TikiTakaScreen(
 
 @Composable
 private fun PlayerMatchCard(
+    uid: String,
     initials: String,
     name: String,
     roleLabel: String,
@@ -693,21 +712,16 @@ private fun PlayerMatchCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(if (mark == "X") Primary else Secondary95)
-                        .border(1.dp, OutlineVariant, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = initials,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (mark == "X") Color.White else Secondary10
-                    )
-                }
+                PlayerAvatar(
+                    uid = uid.takeIf { it.isNotBlank() },
+                    initials = initials,
+                    backgroundColor = if (mark == "X") Primary else Secondary95,
+                    contentColor = if (mark == "X") Color.White else Secondary10,
+                    size = 36.dp,
+                    borderColor = OutlineVariant,
+                    borderWidth = 1.dp,
+                    textStyle = MaterialTheme.typography.labelSmall
+                )
 
                 Box(
                     modifier = Modifier
@@ -749,11 +763,12 @@ private fun GridHeaderTile(
     criterion: GridCriterion,
     modifier: Modifier = Modifier
 ) {
+    val isTrophy = criterion.type == CriterionType.TROPHY
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = SurfaceContainerLowest,
-        border = BorderStroke(1.dp, OutlineVariant)
+        color = if (isTrophy) Secondary95.copy(alpha = 0.65f) else SurfaceContainerLowest,
+        border = BorderStroke(1.dp, if (isTrophy) Secondary.copy(alpha = 0.45f) else OutlineVariant)
     ) {
         Column(
             modifier = Modifier
@@ -762,32 +777,174 @@ private fun GridHeaderTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
         ) {
-            if (criterion.type == CriterionType.NATION) {
-                NationFlagGlyph(
-                    nation = criterion.value,
-                    modifier = Modifier
-                        .size(width = 24.dp, height = 16.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .border(0.5.dp, OutlineVariant, RoundedCornerShape(3.dp))
-                )
-            } else {
-                Image(
-                    painter = painterResource(id = TikiTakaEngine.clubIconRes(criterion.value)),
-                    contentDescription = criterion.label,
-                    modifier = Modifier.size(22.dp)
-                )
+            when (criterion.type) {
+                CriterionType.NATION -> {
+                    NationFlagGlyph(
+                        nation = criterion.value,
+                        modifier = Modifier
+                            .size(width = 24.dp, height = 16.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .border(0.5.dp, OutlineVariant, RoundedCornerShape(3.dp))
+                    )
+                }
+                CriterionType.TROPHY -> {
+                    TrophyGlyph(
+                        trophy = criterion.value,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                CriterionType.CLUB -> {
+                    Image(
+                        painter = painterResource(id = TikiTakaEngine.clubIconRes(criterion.value)),
+                        contentDescription = criterion.label,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
 
             Text(
                 text = criterion.label,
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                color = OnSurface,
+                fontSize = 10.5.sp,
+                lineHeight = 12.sp,
+                fontWeight = if (isTrophy) FontWeight.Bold else FontWeight.Medium,
+                color = if (isTrophy) Secondary10 else OnSurface,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+/**
+ * Distinct simplified geometric trophy glyphs for Trophy grid headers.
+ */
+@Composable
+private fun TrophyGlyph(
+    trophy: String,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val gold = Color(0xFFD4A017)
+        val goldLight = Color(0xFFFFD54F)
+        val silver = Color(0xFFB0BEC5)
+        val silverLight = Color(0xFFECEFF1)
+        val darkMetal = Color(0xFF455A64)
+
+        when (trophy) {
+            "World Cup" -> {
+                // Golden globe top + tapered sculptural body + malachite green base bands
+                drawCircle(color = goldLight, radius = w * 0.26f, center = Offset(w * 0.50f, h * 0.28f))
+                drawCircle(color = gold, radius = w * 0.26f, center = Offset(w * 0.50f, h * 0.28f), style = Stroke(width = w * 0.06f))
+                val stem = Path().apply {
+                    moveTo(w * 0.36f, h * 0.44f)
+                    lineTo(w * 0.64f, h * 0.44f)
+                    lineTo(w * 0.58f, h * 0.78f)
+                    lineTo(w * 0.42f, h * 0.78f)
+                    close()
+                }
+                drawPath(stem, gold)
+                drawRect(Color(0xFF1B5E20), Offset(w * 0.28f, h * 0.78f), Size(w * 0.44f, h * 0.08f))
+                drawRect(gold, Offset(w * 0.24f, h * 0.86f), Size(w * 0.52f, h * 0.10f))
+            }
+            "Champions League" -> {
+                // Iconic silver "Big Ears" cup
+                val cup = Path().apply {
+                    moveTo(w * 0.28f, h * 0.16f)
+                    lineTo(w * 0.72f, h * 0.16f)
+                    lineTo(w * 0.60f, h * 0.64f)
+                    lineTo(w * 0.40f, h * 0.64f)
+                    close()
+                }
+                drawPath(cup, silverLight)
+                drawPath(cup, darkMetal, style = Stroke(width = w * 0.05f))
+                // Big curved handles
+                val leftEar = Path().apply {
+                    moveTo(w * 0.30f, h * 0.22f)
+                    cubicTo(w * 0.06f, h * 0.18f, w * 0.06f, h * 0.54f, w * 0.36f, h * 0.54f)
+                }
+                val rightEar = Path().apply {
+                    moveTo(w * 0.70f, h * 0.22f)
+                    cubicTo(w * 0.94f, h * 0.18f, w * 0.94f, h * 0.54f, w * 0.64f, h * 0.54f)
+                }
+                drawPath(leftEar, silver, style = Stroke(width = w * 0.09f, cap = StrokeCap.Round))
+                drawPath(rightEar, silver, style = Stroke(width = w * 0.09f, cap = StrokeCap.Round))
+                drawRect(silver, Offset(w * 0.44f, h * 0.64f), Size(w * 0.12f, h * 0.18f))
+                drawRect(darkMetal, Offset(w * 0.28f, h * 0.82f), Size(w * 0.44f, h * 0.12f))
+            }
+            "Ballon d'Or" -> {
+                // Golden football on pedestal
+                drawCircle(color = goldLight, radius = w * 0.30f, center = Offset(w * 0.50f, h * 0.38f))
+                drawCircle(color = gold, radius = w * 0.30f, center = Offset(w * 0.50f, h * 0.38f), style = Stroke(width = w * 0.07f))
+                drawCircle(color = Color(0xFFB8860B), radius = w * 0.09f, center = Offset(w * 0.50f, h * 0.38f))
+                val base = Path().apply {
+                    moveTo(w * 0.32f, h * 0.70f)
+                    lineTo(w * 0.68f, h * 0.70f)
+                    lineTo(w * 0.78f, h * 0.92f)
+                    lineTo(w * 0.22f, h * 0.92f)
+                    close()
+                }
+                drawPath(base, Color(0xFF8D6E63))
+                drawRect(gold, Offset(w * 0.36f, h * 0.76f), Size(w * 0.28f, h * 0.08f))
+            }
+            "Euro" -> {
+                // Silver Henri Delaunay amphora trophy with blue ribbon accent
+                val amphora = Path().apply {
+                    moveTo(w * 0.34f, h * 0.14f)
+                    lineTo(w * 0.66f, h * 0.14f)
+                    lineTo(w * 0.70f, h * 0.48f)
+                    lineTo(w * 0.56f, h * 0.72f)
+                    lineTo(w * 0.44f, h * 0.72f)
+                    lineTo(w * 0.30f, h * 0.48f)
+                    close()
+                }
+                drawPath(amphora, silverLight)
+                drawPath(amphora, Color(0xFF1565C0), style = Stroke(width = w * 0.055f))
+                drawRect(Color(0xFF1565C0), Offset(w * 0.34f, h * 0.34f), Size(w * 0.32f, h * 0.08f))
+                drawRect(silver, Offset(w * 0.44f, h * 0.72f), Size(w * 0.12f, h * 0.10f))
+                drawRect(darkMetal, Offset(w * 0.30f, h * 0.82f), Size(w * 0.40f, h * 0.12f))
+            }
+            "Copa América" -> {
+                // Classic silver chalice on tiered warm wood base
+                val chalice = Path().apply {
+                    moveTo(w * 0.26f, h * 0.16f)
+                    lineTo(w * 0.74f, h * 0.16f)
+                    lineTo(w * 0.62f, h * 0.56f)
+                    lineTo(w * 0.38f, h * 0.56f)
+                    close()
+                }
+                drawPath(chalice, silverLight)
+                drawPath(chalice, darkMetal, style = Stroke(width = w * 0.05f))
+                drawRect(silver, Offset(w * 0.44f, h * 0.56f), Size(w * 0.12f, h * 0.14f))
+                drawRect(Color(0xFF6D4C41), Offset(w * 0.28f, h * 0.70f), Size(w * 0.44f, h * 0.10f))
+                drawRect(Color(0xFF4E342E), Offset(w * 0.20f, h * 0.80f), Size(w * 0.60f, h * 0.14f))
+            }
+            else -> {
+                // Premier League crowned trophy with royal purple ribbon
+                val crown = Path().apply {
+                    moveTo(w * 0.28f, h * 0.28f)
+                    lineTo(w * 0.34f, h * 0.12f)
+                    lineTo(w * 0.50f, h * 0.22f)
+                    lineTo(w * 0.66f, h * 0.12f)
+                    lineTo(w * 0.72f, h * 0.28f)
+                    close()
+                }
+                drawPath(crown, gold)
+                val body = Path().apply {
+                    moveTo(w * 0.30f, h * 0.28f)
+                    lineTo(w * 0.70f, h * 0.28f)
+                    lineTo(w * 0.60f, h * 0.72f)
+                    lineTo(w * 0.40f, h * 0.72f)
+                    close()
+                }
+                drawPath(body, silverLight)
+                drawPath(body, Color(0xFF38003C), style = Stroke(width = w * 0.05f))
+                drawRect(Color(0xFF38003C), Offset(w * 0.26f, h * 0.72f), Size(w * 0.48f, h * 0.20f))
+                drawRect(goldLight, Offset(w * 0.34f, h * 0.78f), Size(w * 0.32f, h * 0.08f))
+            }
         }
     }
 }
@@ -931,7 +1088,7 @@ private fun PlayerPickerDialog(
                                 .padding(horizontal = 12.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                text = "${rowCriterion.label} × ${colCriterion.label}",
+                                text = "${TikiTakaTrophies.displayPromptLabel(rowCriterion)} × ${TikiTakaTrophies.displayPromptLabel(colCriterion)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Secondary10
                             )

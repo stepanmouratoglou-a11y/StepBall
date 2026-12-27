@@ -65,6 +65,8 @@ import com.stepan.stepball.model.GameInvite
 import com.stepan.stepball.model.OnlineGameMode
 import com.stepan.stepball.model.onlineGameModes
 import com.stepan.stepball.ui.components.BottomBar
+import com.stepan.stepball.ui.components.OnlineModeSelectorBox
+import com.stepan.stepball.ui.components.PlayerAvatar
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Background
 import com.stepan.stepball.ui.theme.Error
@@ -407,79 +409,15 @@ fun OnlinePlayScreen(
                             )
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)) {
-                            modes.forEach { mode ->
-                                val isSelected = mode.id == selectedMode.id
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .clickable {
-                                            if (selectedMode.id != mode.id) {
-                                                selectedMode = mode
-                                            }
-                                        },
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = SurfaceContainerLowest,
-                                    border = BorderStroke(
-                                        width = if (isSelected) 2.dp else 1.dp,
-                                        color = if (isSelected) Primary else OutlineVariant
-                                    )
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(AppSpacing.GutterMd),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(44.dp)
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .background(Primary95),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(id = mode.iconRes),
-                                                    contentDescription = mode.title,
-                                                    tint = Primary,
-                                                    modifier = Modifier.size(22.dp)
-                                                )
-                                            }
-                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                Text(
-                                                    text = mode.title,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = OnSurface
-                                                )
-                                                Text(
-                                                    text = mode.description,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = OnSurfaceVariant
-                                                )
-                                            }
-                                        }
-
-                                        Icon(
-                                            imageVector = if (isSelected) {
-                                                Icons.Rounded.CheckCircle
-                                            } else {
-                                                Icons.Rounded.RadioButtonUnchecked
-                                            },
-                                            contentDescription = null,
-                                            tint = if (isSelected) Primary else OutlineVariant,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
+                        OnlineModeSelectorBox(
+                            modes = modes,
+                            selectedMode = selectedMode,
+                            onSelectMode = { mode ->
+                                if (selectedMode.id != mode.id) {
+                                    selectedMode = mode
                                 }
                             }
-                        }
+                        )
                     }
                 }
 
@@ -1065,7 +1003,7 @@ private fun InviteFriendsToMatchDialog(
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        friends.forEach { friend ->
+                        friends.sortedByDescending { it.isOnline }.forEach { friend ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1087,20 +1025,16 @@ private fun InviteFriendsToMatchDialog(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(CircleShape)
-                                                .background(Primary95),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = friend.initials,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Primary10
-                                            )
-                                        }
+                                        PlayerAvatar(
+                                            uid = friend.id,
+                                            photoData = friend.profilePhotoData,
+                                            initials = friend.initials,
+                                            backgroundColor = Primary95,
+                                            contentColor = Primary10,
+                                            size = 38.dp,
+                                            showOnlineIndicator = true,
+                                            isOnline = friend.isOnline
+                                        )
                                         Column {
                                             Text(
                                                 text = friend.displayName,
@@ -1110,9 +1044,9 @@ private fun InviteFriendsToMatchDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "@${friend.username}",
+                                                text = if (friend.isOnline) "@${friend.username} • Online" else "@${friend.username}",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = OnSurfaceVariant
+                                                color = if (friend.isOnline) Tertiary else OnSurfaceVariant
                                             )
                                         }
                                     }

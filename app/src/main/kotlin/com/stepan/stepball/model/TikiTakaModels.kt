@@ -2,7 +2,8 @@ package com.stepan.stepball.model
 
 enum class CriterionType {
     CLUB,
-    NATION
+    NATION,
+    TROPHY
 }
 
 data class GridCriterion(
@@ -15,7 +16,8 @@ data class GridPlayer(
     val name: String,
     val normalizedName: String,
     val nationalities: Set<String>,
-    val clubs: Set<String>
+    val clubs: Set<String>,
+    val trophies: Set<String> = emptySet()
 ) {
     val surname: String
         get() {

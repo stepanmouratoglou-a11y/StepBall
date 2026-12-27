@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -69,6 +72,7 @@ import com.stepan.stepball.ui.theme.Secondary95
 import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 import com.stepan.stepball.ui.theme.Tertiary
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 
 private const val PLAYER_TIME_SECONDS = 20
 
@@ -78,9 +82,16 @@ fun GuessThePlayerScreen(
     xpReward: Int = 50,
     onFinish: (correctAnswers: Int, totalQuestions: Int, xpEarned: Int) -> Unit,
     onCloseClick: () -> Unit,
+    roundSeed: Long? = null,
+    onProgressUpdate: ((answered: Int, correct: Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val roundQuestions = remember { generatePlayerRound(count = 10) }
+    val roundQuestions = remember(roundSeed) {
+        generatePlayerRound(
+            count = 10,
+            random = roundSeed?.let { Random(it) } ?: Random(System.nanoTime())
+        )
+    }
     val hapticFeedback = LocalHapticFeedback.current
 
     var currentIndex by remember { mutableIntStateOf(0) }
@@ -120,6 +131,11 @@ fun GuessThePlayerScreen(
         }
     }
 
+    LaunchedEffect(currentIndex, selectedOption, correctCount) {
+        val answered = currentIndex + if (selectedOption != null) 1 else 0
+        onProgressUpdate?.invoke(answered, correctCount)
+    }
+
     LaunchedEffect(currentIndex, selectedOption) {
         if (selectedOption != null) return@LaunchedEffect
         while (timeLeft > 0) {
@@ -133,7 +149,7 @@ fun GuessThePlayerScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFFFFF8F6))
-            .statusBarsPadding()
+            .then(if (roundSeed == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
             .padding(horizontal = AppSpacing.GutterLg, vertical = AppSpacing.GutterMd)
     ) {
@@ -216,9 +232,21 @@ fun GuessThePlayerScreen(
             strokeCap = StrokeCap.Round
         )
 
-        Spacer(modifier = Modifier.height(AppSpacing.GutterLg))
+        val listState = rememberLazyListState()
+        LaunchedEffect(currentIndex) {
+            listState.scrollToItem(0)
+        }
 
-        // 3. Question Card with Clues
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(top = AppSpacing.GutterMd, bottom = AppSpacing.Section),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterLg)
+        ) {
+            item {
+                // 3. Question Card with Clues
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -380,9 +408,9 @@ fun GuessThePlayerScreen(
                 }
             }
         }
+            }
 
-        Spacer(modifier = Modifier.height(AppSpacing.GutterLg))
-
+            item {
         // 4. Answer Options (A, B, C, D)
         val letters = listOf("A", "B", "C", "D")
         Column(
@@ -459,9 +487,9 @@ fun GuessThePlayerScreen(
                 }
             }
         }
+            }
 
-        Spacer(modifier = Modifier.weight(1f))
-
+            item {
         // 5. Bottom Controls (Clue | Skip Question)
         Row(
             modifier = Modifier
@@ -518,6 +546,8 @@ fun GuessThePlayerScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+        }
             }
         }
     }

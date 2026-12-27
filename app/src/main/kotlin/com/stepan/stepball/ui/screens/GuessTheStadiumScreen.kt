@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,6 +74,7 @@ import com.stepan.stepball.ui.theme.Secondary95
 import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 import com.stepan.stepball.ui.theme.Tertiary
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 
 private const val STADIUM_TIME_SECONDS = 20
 
@@ -80,9 +84,16 @@ fun GuessTheStadiumScreen(
     xpReward: Int = 100,
     onFinish: (correctAnswers: Int, totalQuestions: Int, xpEarned: Int) -> Unit,
     onCloseClick: () -> Unit,
+    roundSeed: Long? = null,
+    onProgressUpdate: ((answered: Int, correct: Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val roundQuestions = remember { generateStadiumRound(count = 10) }
+    val roundQuestions = remember(roundSeed) {
+        generateStadiumRound(
+            count = 10,
+            random = roundSeed?.let { Random(it) } ?: Random(System.nanoTime())
+        )
+    }
     val hapticFeedback = LocalHapticFeedback.current
 
     var currentIndex by remember { mutableIntStateOf(0) }
@@ -109,6 +120,11 @@ fun GuessTheStadiumScreen(
         }
     }
 
+    LaunchedEffect(currentIndex, selectedOption, correctCount) {
+        val answered = currentIndex + if (selectedOption != null) 1 else 0
+        onProgressUpdate?.invoke(answered, correctCount)
+    }
+
     LaunchedEffect(currentIndex, selectedOption) {
         if (selectedOption != null) return@LaunchedEffect
         while (timeLeft > 0) {
@@ -122,7 +138,7 @@ fun GuessTheStadiumScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFFFFF8F6))
-            .statusBarsPadding()
+            .then(if (roundSeed == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
             .padding(horizontal = AppSpacing.GutterLg, vertical = AppSpacing.GutterMd)
     ) {
@@ -205,9 +221,21 @@ fun GuessTheStadiumScreen(
             strokeCap = StrokeCap.Round
         )
 
-        Spacer(modifier = Modifier.height(AppSpacing.GutterLg))
+        val listState = rememberLazyListState()
+        LaunchedEffect(currentIndex) {
+            listState.scrollToItem(0)
+        }
 
-        // 3. Question Card with 2x2 Scrollable Facts Grid
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(top = AppSpacing.GutterMd, bottom = AppSpacing.Section),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterLg)
+        ) {
+            item {
+                // 3. Question Card with 2x2 Facts Grid
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -256,17 +284,9 @@ fun GuessTheStadiumScreen(
 
                 Spacer(modifier = Modifier.height(AppSpacing.GutterMd))
 
-                // Scrollable 2x2 Facts Grid
-                val factsScrollState = rememberScrollState()
-                LaunchedEffect(currentIndex) {
-                    factsScrollState.scrollTo(0)
-                }
-
+                // 2x2 Facts Grid (scrolls smoothly with outer LazyColumn)
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 220.dp)
-                        .verticalScroll(factsScrollState),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
@@ -328,9 +348,9 @@ fun GuessTheStadiumScreen(
                 }
             }
         }
+            }
 
-        Spacer(modifier = Modifier.height(AppSpacing.GutterLg))
-
+            item {
         // 4. Answer Options (A, B, C, D)
         val letters = listOf("A", "B", "C", "D")
         Column(
@@ -410,9 +430,9 @@ fun GuessTheStadiumScreen(
                 }
             }
         }
+            }
 
-        Spacer(modifier = Modifier.weight(1f))
-
+            item {
         // 5. Bottom Controls (50/50 | Skip Question)
         Row(
             modifier = Modifier
@@ -474,6 +494,8 @@ fun GuessTheStadiumScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+        }
             }
         }
     }

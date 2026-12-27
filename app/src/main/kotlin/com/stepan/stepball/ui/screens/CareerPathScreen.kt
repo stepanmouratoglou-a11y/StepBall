@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +66,7 @@ import com.stepan.stepball.ui.theme.Secondary95
 import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 import com.stepan.stepball.ui.theme.Tertiary
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 
 private const val CAREER_TIME_SECONDS = 30
 
@@ -72,9 +76,16 @@ fun CareerPathScreen(
     xpReward: Int = 100,
     onFinish: (correctAnswers: Int, totalQuestions: Int, xpEarned: Int) -> Unit,
     onCloseClick: () -> Unit,
+    roundSeed: Long? = null,
+    onProgressUpdate: ((answered: Int, correct: Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val roundQuestions = remember { generateCareerPathRound(count = 10) }
+    val roundQuestions = remember(roundSeed) {
+        generateCareerPathRound(
+            count = 10,
+            random = roundSeed?.let { Random(it) } ?: Random(System.nanoTime())
+        )
+    }
     val hapticFeedback = LocalHapticFeedback.current
 
     var currentIndex by remember { mutableIntStateOf(0) }
@@ -101,6 +112,11 @@ fun CareerPathScreen(
         }
     }
 
+    LaunchedEffect(currentIndex, selectedOption, correctCount) {
+        val answered = currentIndex + if (selectedOption != null) 1 else 0
+        onProgressUpdate?.invoke(answered, correctCount)
+    }
+
     LaunchedEffect(currentIndex, selectedOption) {
         if (selectedOption != null) return@LaunchedEffect
         while (timeLeft > 0) {
@@ -114,7 +130,7 @@ fun CareerPathScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFFFFF8F6))
-            .statusBarsPadding()
+            .then(if (roundSeed == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
             .padding(horizontal = AppSpacing.GutterLg, vertical = AppSpacing.GutterMd)
     ) {
@@ -197,9 +213,21 @@ fun CareerPathScreen(
             strokeCap = StrokeCap.Round
         )
 
-        Spacer(modifier = Modifier.height(AppSpacing.GutterLg))
+        val listState = rememberLazyListState()
+        LaunchedEffect(currentIndex) {
+            listState.scrollToItem(0)
+        }
 
-        // 3. Question Card with Career Timeline
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(top = AppSpacing.GutterMd, bottom = AppSpacing.Section),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterLg)
+        ) {
+            item {
+                // 3. Question Card with Career Timeline
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -248,17 +276,9 @@ fun CareerPathScreen(
 
                 Spacer(modifier = Modifier.height(AppSpacing.GutterMd))
 
-                // Numbered Career Stops
-                val stopsScrollState = rememberScrollState()
-                LaunchedEffect(currentIndex) {
-                    stopsScrollState.scrollTo(0)
-                }
-
+                // Numbered Career Stops (scrolls smoothly with outer LazyColumn)
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 220.dp)
-                        .verticalScroll(stopsScrollState),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     currentQuestion.stops.forEachIndexed { idx, stop ->
@@ -323,9 +343,9 @@ fun CareerPathScreen(
                 }
             }
         }
+            }
 
-        Spacer(modifier = Modifier.height(AppSpacing.GutterLg))
-
+            item {
         // 4. Answer Options (A, B, C, D)
         val letters = listOf("A", "B", "C", "D")
         Column(
@@ -405,9 +425,9 @@ fun CareerPathScreen(
                 }
             }
         }
+            }
 
-        Spacer(modifier = Modifier.weight(1f))
-
+            item {
         // 5. Bottom Controls (50/50 | Skip Question)
         Row(
             modifier = Modifier
@@ -469,6 +489,8 @@ fun CareerPathScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+        }
             }
         }
     }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +19,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -92,6 +96,7 @@ import com.stepan.stepball.ui.theme.Tertiary
 import com.stepan.stepball.ui.theme.Tertiary10
 import com.stepan.stepball.ui.theme.Tertiary95
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 
 private const val MISSING_XI_TIME_SECONDS = 60
 
@@ -101,9 +106,16 @@ fun MissingXiScreen(
     xpReward: Int = 150,
     onFinish: (correctAnswers: Int, totalQuestions: Int, xpEarned: Int) -> Unit,
     onCloseClick: () -> Unit,
+    roundSeed: Long? = null,
+    onProgressUpdate: ((answered: Int, correct: Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val roundQuestions = remember { generateMissingXiRound(count = 10) }
+    val roundQuestions = remember(roundSeed) {
+        generateMissingXiRound(
+            count = 10,
+            random = roundSeed?.let { Random(it) } ?: Random(System.nanoTime())
+        )
+    }
     val hapticFeedback = LocalHapticFeedback.current
 
     var currentIndex by remember { mutableIntStateOf(0) }
@@ -131,6 +143,11 @@ fun MissingXiScreen(
         }
     }
 
+    LaunchedEffect(currentIndex, selectedOption, correctCount) {
+        val answered = currentIndex + if (selectedOption != null) 1 else 0
+        onProgressUpdate?.invoke(answered, correctCount)
+    }
+
     LaunchedEffect(currentIndex, selectedOption) {
         if (selectedOption != null) return@LaunchedEffect
         while (timeLeft > 0) {
@@ -144,7 +161,7 @@ fun MissingXiScreen(
         modifier = modifier
             .fillMaxSize()
             .background(SurfaceBg)
-            .statusBarsPadding()
+            .then(if (roundSeed == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
             .padding(horizontal = AppSpacing.PageMargin, vertical = AppSpacing.GutterMd)
     ) {
@@ -227,9 +244,21 @@ fun MissingXiScreen(
             drawStopIndicator = {}
         )
 
-        Spacer(modifier = Modifier.height(AppSpacing.GutterMd))
+        val listState = rememberLazyListState()
+        LaunchedEffect(currentIndex) {
+            listState.scrollToItem(0)
+        }
 
-        // 3. Match Context & Tactical Pitch Card
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(top = AppSpacing.GutterMd, bottom = AppSpacing.Section),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
+        ) {
+            item {
+                // 3. Match Context & Tactical Pitch Card
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -341,9 +370,9 @@ fun MissingXiScreen(
                 }
             }
         }
+            }
 
-        Spacer(modifier = Modifier.height(AppSpacing.GutterMd))
-
+            item {
         // 4. 2x2 Grid of 4 Answer Choices
         val letters = listOf("A", "B", "C", "D")
         Column(
@@ -443,9 +472,9 @@ fun MissingXiScreen(
                 }
             }
         }
+            }
 
-        Spacer(modifier = Modifier.weight(1f))
-
+            item {
         // 5. Bottom Action Row (50/50 | Skip Question / Next)
         Row(
             modifier = Modifier
@@ -505,6 +534,8 @@ fun MissingXiScreen(
                     text = if (revealAnswer) "Next" else "Skip Question",
                     style = MaterialTheme.typography.labelLarge
                 )
+            }
+        }
             }
         }
     }

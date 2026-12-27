@@ -137,7 +137,36 @@ class UserStatsRepository(
             val docRef = firestore.collection(COLLECTION_USERS).document(uid)
             val existing = docRef.get().awaitTask()
             if (existing.exists()) {
-                // Firestore already has this user's source-of-truth document; do NOT overwrite it!
+                // Firestore already has this user's source-of-truth document; do NOT overwrite stats!
+                // Only backfill missing cloud photo/banner if the user already picked one locally.
+                val localProfile = mapPrefsToUserStats(context.dataStore.data.first()).profile
+                val mediaUpdates = hashMapOf<String, Any>()
+                if (existing.getString("profilePhotoData").isNullOrBlank() &&
+                    !localProfile.profilePhotoPath.isNullOrBlank()
+                ) {
+                    ProfileImageStorage.encodeImageForCloud(
+                        path = localProfile.profilePhotoPath,
+                        maxDimension = ProfileImageStorage.CLOUD_AVATAR_MAX_PX,
+                        quality = ProfileImageStorage.CLOUD_AVATAR_QUALITY
+                    )?.let { encoded ->
+                        mediaUpdates["profilePhotoData"] = encoded
+                        UserPhotoCache.put(uid, encoded)
+                    }
+                }
+                if (existing.getString("bannerImageData").isNullOrBlank() &&
+                    !localProfile.bannerImagePath.isNullOrBlank()
+                ) {
+                    ProfileImageStorage.encodeImageForCloud(
+                        path = localProfile.bannerImagePath,
+                        maxDimension = ProfileImageStorage.CLOUD_BANNER_MAX_PX,
+                        quality = ProfileImageStorage.CLOUD_BANNER_QUALITY
+                    )?.let { encoded ->
+                        mediaUpdates["bannerImageData"] = encoded
+                    }
+                }
+                if (mediaUpdates.isNotEmpty()) {
+                    docRef.set(mediaUpdates, SetOptions.merge()).awaitTask()
+                }
                 return
             }
 
@@ -330,6 +359,17 @@ class UserStatsRepository(
 
         if (!uid.isNullOrBlank()) {
             runCatching {
+                val cloudPhoto = ProfileImageStorage.encodeImageForCloud(
+                    path = profile.profilePhotoPath,
+                    maxDimension = ProfileImageStorage.CLOUD_AVATAR_MAX_PX,
+                    quality = ProfileImageStorage.CLOUD_AVATAR_QUALITY
+                ).orEmpty()
+                val cloudBanner = ProfileImageStorage.encodeImageForCloud(
+                    path = profile.bannerImagePath,
+                    maxDimension = ProfileImageStorage.CLOUD_BANNER_MAX_PX,
+                    quality = ProfileImageStorage.CLOUD_BANNER_QUALITY
+                ).orEmpty()
+
                 val updates = hashMapOf<String, Any>(
                     "uid" to uid,
                     "displayName" to cleanDisplayName.ifBlank { "Player" },
@@ -341,6 +381,8 @@ class UserStatsRepository(
                     "favoriteClub" to profile.favoriteClub.trim(),
                     "bio" to profile.bio.trim(),
                     "bannerTheme" to profile.bannerTheme.name,
+                    "profilePhotoData" to cloudPhoto,
+                    "bannerImageData" to cloudBanner,
                     "showOnLeaderboard" to profile.showOnLeaderboard,
                     "publicProfile" to profile.publicProfile
                 )
@@ -348,6 +390,7 @@ class UserStatsRepository(
                     .document(uid)
                     .set(updates, SetOptions.merge())
                     .awaitTask()
+                UserPhotoCache.put(uid, cloudPhoto)
             }.onFailure { err ->
                 Log.e(TAG, "Failed to update Firestore profile for uid=$uid", err)
             }
@@ -509,6 +552,12 @@ class UserStatsRepository(
             runCatching { BannerTheme.valueOf(name) }.getOrNull()
         }
 
+        val remotePhoto = doc.getString("profilePhotoData")?.takeIf { it.isNotBlank() }
+        val remoteBanner = doc.getString("bannerImageData")?.takeIf { it.isNotBlank() }
+        if (remotePhoto != null) {
+            UserPhotoCache.put(doc.id, remotePhoto)
+        }
+
         val mergedProfile = UserProfile(
             displayName = displayName,
             initials = initials,
@@ -517,9 +566,9 @@ class UserStatsRepository(
             favoriteClub = doc.getString("favoriteClub") ?: localFallback.profile.favoriteClub,
             bio = doc.getString("bio") ?: localFallback.profile.bio,
             bannerTheme = remoteTheme ?: localFallback.profile.bannerTheme,
-            // Photo & banner image files live on local device storage
-            profilePhotoPath = localFallback.profile.profilePhotoPath,
-            bannerImagePath = localFallback.profile.bannerImagePath,
+            // Prefer local full-res image if present; fall back to cloud-synced Base64 image
+            profilePhotoPath = localFallback.profile.profilePhotoPath?.takeIf { it.isNotBlank() } ?: remotePhoto,
+            bannerImagePath = localFallback.profile.bannerImagePath?.takeIf { it.isNotBlank() } ?: remoteBanner,
             showOnLeaderboard = doc.getBoolean("showOnLeaderboard")
                 ?: localFallback.profile.showOnLeaderboard,
             publicProfile = doc.getBoolean("publicProfile")

@@ -35,19 +35,26 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.util.Consumer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.stepan.stepball.data.AuthRepository
 import com.stepan.stepball.data.FindImposterRepository
 import com.stepan.stepball.data.FriendRequestNotifier
 import com.stepan.stepball.data.FriendsRepository
+import com.stepan.stepball.data.H2HRepository
+import com.stepan.stepball.data.OnlineQuizDuelRepository
+import com.stepan.stepball.data.PresenceRepository
 import com.stepan.stepball.data.PrivateRoomRepository
 import com.stepan.stepball.data.StreakReminderManager
 import com.stepan.stepball.data.TikiTakaEngine
 import com.stepan.stepball.data.TikiTakaOnlineRepository
 import com.stepan.stepball.data.UserStatsRepository
 import com.stepan.stepball.model.FriendEntry
+import com.stepan.stepball.model.FriendH2HRecord
 import com.stepan.stepball.model.FriendRequest
 import com.stepan.stepball.model.GameInvite
 import com.stepan.stepball.model.GameMode
+import com.stepan.stepball.model.H2HOutcome
 import com.stepan.stepball.model.OnlineRoomHeader
 import com.stepan.stepball.model.UserStats
 import com.stepan.stepball.model.onlineGameModes
@@ -55,6 +62,7 @@ import com.stepan.stepball.ui.screens.AuthScreen
 import com.stepan.stepball.ui.screens.CareerPathScreen
 import com.stepan.stepball.ui.screens.EditProfileScreen
 import com.stepan.stepball.ui.screens.FindTheImposterScreen
+import com.stepan.stepball.ui.screens.FriendProfileScreen
 import com.stepan.stepball.ui.screens.FriendsScreen
 import com.stepan.stepball.ui.screens.GuessTheLogoScreen
 import com.stepan.stepball.ui.screens.GuessTheNumberScreen
@@ -65,12 +73,14 @@ import com.stepan.stepball.ui.screens.HomeScreen
 import com.stepan.stepball.ui.screens.LoadingScreen
 import com.stepan.stepball.ui.screens.MissingXiScreen
 import com.stepan.stepball.ui.screens.OnlinePlayScreen
+import com.stepan.stepball.ui.screens.OnlineQuizDuelScreen
 import com.stepan.stepball.ui.screens.PrivateRoomLobbyScreen
 import com.stepan.stepball.ui.screens.ProfileScreen
 import com.stepan.stepball.ui.screens.TikiTakaScreen
 import com.stepan.stepball.ui.screens.WhosTheImpostorScreen
 import com.stepan.stepball.ui.theme.StepBallTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,6 +95,9 @@ class MainActivity : ComponentActivity() {
         val onlineRepository = TikiTakaOnlineRepository()
         val findImposterRepository = FindImposterRepository()
         val privateRoomRepository = PrivateRoomRepository()
+        val onlineQuizDuelRepository = OnlineQuizDuelRepository()
+        val h2hRepository = H2HRepository()
+        val presenceRepository = PresenceRepository()
         val friendRequestNotifier = FriendRequestNotifier(applicationContext)
         val streakReminderManager = StreakReminderManager(applicationContext)
         streakReminderManager.rescheduleIfEnabled()
@@ -101,6 +114,7 @@ class MainActivity : ComponentActivity() {
                 var activeOnlineRoom by remember { mutableStateOf<OnlineRoomHeader?>(null) }
                 var quizSessionId by remember { mutableIntStateOf(0) }
                 var isEditingProfile by remember { mutableStateOf(false) }
+                var viewingFriendProfile by remember { mutableStateOf<FriendEntry?>(null) }
                 var hasNotificationPermission by remember {
                     mutableStateOf(friendRequestNotifier.hasNotificationPermission())
                 }
@@ -123,6 +137,7 @@ class MainActivity : ComponentActivity() {
                             activeMode = null
                             activeOnlineRoom = null
                             isEditingProfile = false
+                            viewingFriendProfile = null
                             showLoadingScreen = false
                             navigateToTab(targetTab)
                         }
@@ -138,6 +153,7 @@ class MainActivity : ComponentActivity() {
                     activeOnlineRoom != null ||
                         activeMode != null ||
                         isEditingProfile ||
+                        viewingFriendProfile != null ||
                         tabHistory.isNotEmpty() ||
                         selectedTab != 0
                     )
@@ -147,6 +163,7 @@ class MainActivity : ComponentActivity() {
                         activeOnlineRoom != null -> activeOnlineRoom = null
                         activeMode != null -> activeMode = null
                         isEditingProfile -> isEditingProfile = false
+                        viewingFriendProfile != null -> viewingFriendProfile = null
                         tabHistory.isNotEmpty() -> {
                             selectedTab = tabHistory.removeAt(tabHistory.lastIndex)
                         }
@@ -158,6 +175,37 @@ class MainActivity : ComponentActivity() {
                     initial = authRepository.currentUser
                 )
                 val currentUid = currentUser?.uid
+
+                // Live online presence: marks user online while in foreground with 60s heartbeat,
+                // and offline immediately when backgrounded or signed out.
+                var isAppForeground by remember { mutableStateOf(true) }
+                DisposableEffect(currentUid) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> {
+                                isAppForeground = true
+                            }
+                            Lifecycle.Event.ON_STOP -> {
+                                isAppForeground = false
+                                currentUid?.let { presenceRepository.setOnlineStatus(it, online = false) }
+                            }
+                            else -> Unit
+                        }
+                    }
+                    lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycle.removeObserver(observer)
+                        currentUid?.let { presenceRepository.setOnlineStatus(it, online = false) }
+                    }
+                }
+                LaunchedEffect(currentUid, isAppForeground) {
+                    if (currentUid != null && isAppForeground) {
+                        while (true) {
+                            presenceRepository.setOnlineStatus(currentUid, online = true)
+                            delay(PresenceRepository.HEARTBEAT_INTERVAL_MS)
+                        }
+                    }
+                }
 
                 // Real-time Firestore listener on users/{uid} when signed in (local DataStore when guest)
                 val userStats by remember(currentUid) {
@@ -209,6 +257,11 @@ class MainActivity : ComponentActivity() {
                     if (currentUid != null) onlineRepository.observeIncomingGameInvites(currentUid)
                     else flowOf(emptyList<GameInvite>())
                 }.collectAsState(initial = emptyList())
+
+                val h2hRecords by remember(currentUid) {
+                    if (currentUid != null) h2hRepository.observeH2HRecords(currentUid)
+                    else flowOf(emptyMap<String, FriendH2HRecord>())
+                }.collectAsState(initial = emptyMap())
 
                 val activeRoomCode = activeOnlineRoom?.roomCode
                 val liveRoomHeader by remember(activeRoomCode) {
@@ -301,6 +354,56 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 },
+                                onH2HRoundResult = { opponents, iWon, matchKey ->
+                                    scope.launch {
+                                        val outcome = if (iWon) H2HOutcome.WIN else H2HOutcome.LOSS
+                                        opponents.forEach { rival ->
+                                            h2hRepository.recordH2HMatch(
+                                                myUid = currentUid,
+                                                opponentUid = rival.uid,
+                                                opponentName = rival.displayName,
+                                                opponentInitials = rival.initials,
+                                                modeId = FindImposterRepository.MODE_ID,
+                                                outcome = outcome,
+                                                matchKey = "${matchKey}_${rival.uid}"
+                                            )
+                                        }
+                                    }
+                                },
+                                onLeaveRoom = { activeOnlineRoom = null }
+                            )
+                        }
+                        onlineGameModes.any { it.id == roomModeId && it.isQuizDuel } -> {
+                            OnlineQuizDuelScreen(
+                                roomCode = roomCode,
+                                currentUid = currentUid,
+                                currentUserName = resolvedPlayerName(),
+                                repository = onlineQuizDuelRepository,
+                                onDuelFinished = { modeId, oppUid, oppName, oppInitials, won, draw, xpEarned, matchKey ->
+                                    scope.launch {
+                                        statsRepository.recordGameResult(
+                                            modeId = modeId,
+                                            correctAnswers = if (won) 1 else 0,
+                                            totalQuestions = 1,
+                                            xpEarned = xpEarned,
+                                            uid = currentUid
+                                        )
+                                        val outcome = when {
+                                            won -> H2HOutcome.WIN
+                                            draw -> H2HOutcome.DRAW
+                                            else -> H2HOutcome.LOSS
+                                        }
+                                        h2hRepository.recordH2HMatch(
+                                            myUid = currentUid,
+                                            opponentUid = oppUid,
+                                            opponentName = oppName,
+                                            opponentInitials = oppInitials,
+                                            modeId = modeId,
+                                            outcome = outcome,
+                                            matchKey = matchKey
+                                        )
+                                    }
+                                },
                                 onLeaveRoom = { activeOnlineRoom = null }
                             )
                         }
@@ -320,6 +423,24 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 },
+                                onH2HResult = { oppUid, oppName, oppInitials, won, draw, matchKey ->
+                                    scope.launch {
+                                        val outcome = when {
+                                            won -> H2HOutcome.WIN
+                                            draw -> H2HOutcome.DRAW
+                                            else -> H2HOutcome.LOSS
+                                        }
+                                        h2hRepository.recordH2HMatch(
+                                            myUid = currentUid,
+                                            opponentUid = oppUid,
+                                            opponentName = oppName,
+                                            opponentInitials = oppInitials,
+                                            modeId = "tiki_taka",
+                                            outcome = outcome,
+                                            matchKey = matchKey
+                                        )
+                                    }
+                                },
                                 onLeaveRoom = { activeOnlineRoom = null }
                             )
                         }
@@ -335,6 +456,40 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onCancel = { isEditingProfile = false }
+                    )
+                } else if (viewingFriendProfile != null) {
+                    val targetFriend = viewingFriendProfile!!
+                    FriendProfileScreen(
+                        friend = targetFriend,
+                        friendsRepository = friendsRepository,
+                        h2hRecord = h2hRecords[targetFriend.id],
+                        onBackClick = { viewingFriendProfile = null },
+                        onChallengeFriend = { challenged ->
+                            viewingFriendProfile = null
+                            if (currentUid != null) {
+                                scope.launch {
+                                    privateRoomRepository.createGenericPrivateRoom(
+                                        hostUid = currentUid,
+                                        hostName = resolvedPlayerName(),
+                                        hostInitials = resolvedPlayerInitials()
+                                    ).onSuccess { code ->
+                                        onlineRepository.sendGameInvite(
+                                            fromUid = currentUid,
+                                            fromName = resolvedPlayerName(),
+                                            toUid = challenged.id,
+                                            roomCode = code,
+                                            modeId = "lobby",
+                                            modeTitle = "Private Room"
+                                        )
+                                        activeOnlineRoom = OnlineRoomHeader(
+                                            roomCode = code,
+                                            modeId = "",
+                                            status = PrivateRoomRepository.STATUS_SELECTING_GAME
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     )
                 } else {
                     AnimatedContent(
@@ -550,23 +705,34 @@ class MainActivity : ComponentActivity() {
                                 onQuickMatch = { mode ->
                                     val uid = currentUid
                                         ?: return@OnlinePlayScreen Result.failure(IllegalStateException("Sign in first."))
-                                    if (mode.id == FindImposterRepository.MODE_ID) {
-                                        findImposterRepository.findOrCreateQuickMatch(
-                                            uid = uid,
-                                            displayName = resolvedPlayerName(),
-                                            initials = resolvedPlayerInitials()
-                                        )
-                                    } else {
-                                        val engine = withContext(Dispatchers.IO) {
-                                            TikiTakaEngine.getInstance(applicationContext)
+                                    when {
+                                        mode.id == FindImposterRepository.MODE_ID -> {
+                                            findImposterRepository.findOrCreateQuickMatch(
+                                                uid = uid,
+                                                displayName = resolvedPlayerName(),
+                                                initials = resolvedPlayerInitials()
+                                            )
                                         }
-                                        onlineRepository.findOrCreateQuickMatch(
-                                            uid = uid,
-                                            displayName = resolvedPlayerName(),
-                                            initials = resolvedPlayerInitials(),
-                                            engine = engine,
-                                            modeId = mode.id
-                                        )
+                                        mode.isQuizDuel -> {
+                                            onlineQuizDuelRepository.findOrCreateQuickMatch(
+                                                uid = uid,
+                                                displayName = resolvedPlayerName(),
+                                                initials = resolvedPlayerInitials(),
+                                                mode = mode
+                                            )
+                                        }
+                                        else -> {
+                                            val engine = withContext(Dispatchers.IO) {
+                                                TikiTakaEngine.getInstance(applicationContext)
+                                            }
+                                            onlineRepository.findOrCreateQuickMatch(
+                                                uid = uid,
+                                                displayName = resolvedPlayerName(),
+                                                initials = resolvedPlayerInitials(),
+                                                engine = engine,
+                                                modeId = mode.id
+                                            )
+                                        }
                                     }
                                 },
                                 onCancelQuickMatch = { code ->
@@ -606,6 +772,14 @@ class MainActivity : ComponentActivity() {
                                                 uid = uid,
                                                 displayName = resolvedPlayerName(),
                                                 initials = resolvedPlayerInitials()
+                                            )
+                                        }
+                                        onlineGameModes.any { it.id == header.modeId && it.isQuizDuel } -> {
+                                            onlineQuizDuelRepository.joinRoomByCode(
+                                                rawCode = header.roomCode,
+                                                guestUid = uid,
+                                                guestName = resolvedPlayerName(),
+                                                guestInitials = resolvedPlayerInitials()
                                             )
                                         }
                                         else -> {
@@ -674,6 +848,14 @@ class MainActivity : ComponentActivity() {
                                                 initials = resolvedPlayerInitials()
                                             )
                                         }
+                                        onlineGameModes.any { it.id == header.modeId && it.isQuizDuel } -> {
+                                            onlineQuizDuelRepository.joinRoomByCode(
+                                                rawCode = header.roomCode,
+                                                guestUid = uid,
+                                                guestName = resolvedPlayerName(),
+                                                guestInitials = resolvedPlayerInitials()
+                                            )
+                                        }
                                         else -> {
                                             onlineRepository.joinRoomByCode(
                                                 rawCode = header.roomCode,
@@ -698,11 +880,15 @@ class MainActivity : ComponentActivity() {
                                 userStats = userStats,
                                 friends = friends,
                                 friendRequests = friendRequests,
+                                h2hRecords = h2hRecords,
                                 userEmail = currentUser?.email,
                                 isSignedIn = currentUid != null,
                                 onHomeClick = { navigateToTab(0) },
                                 onOnlineClick = { navigateToTab(1) },
                                 onAccountClick = { navigateToTab(3) },
+                                onViewFriendProfile = { friend ->
+                                    viewingFriendProfile = friend
+                                },
                                 onChallengeFriend = { friend ->
                                     if (currentUid != null) {
                                         scope.launch {

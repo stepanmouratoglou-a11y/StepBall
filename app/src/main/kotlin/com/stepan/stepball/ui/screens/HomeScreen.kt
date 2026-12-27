@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.stepan.stepball.R
 import com.stepan.stepball.model.GameMode
 import com.stepan.stepball.model.UserStats
+import com.stepan.stepball.model.offlineGameModes
 import com.stepan.stepball.ui.components.BottomBar
 import com.stepan.stepball.ui.components.DailyChallengeBentoRow
 import com.stepan.stepball.ui.components.GameModeCard
@@ -57,65 +58,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
 
-    val gameModes = listOf(
-        GameMode(
-            id = "player",
-            title = "Guess The Player",
-            description = "Identify the footballer from silhouettes and stats.",
-            difficultyLevel = "Easy",
-            iconRes = R.drawable.ic_account
-        ),
-        GameMode(
-            id = "stadium",
-            title = "Guess The Stadium",
-            description = "Match iconic grounds to home clubs.",
-            difficultyLevel = "Medium",
-            iconRes = R.drawable.ic_stadium
-        ),
-        /*
-        GameMode(
-            id = "logo",
-            title = "Guess The Logo",
-            description = "Identify the club logo.",
-            difficultyLevel = "Medium",
-            iconRes = R.drawable.ic_shield
-        ),*/
-        GameMode(
-            id = "career",
-            title = "Career Path",
-            description = "Guess the footballer from their club timeline.",
-            difficultyLevel = "Medium",
-            iconRes = R.drawable.ic_career_path
-        ),
-        GameMode(
-            id = "number",
-            title = "Guess The Number",
-            description = "Match iconic players to their shirt numbers.",
-            difficultyLevel = "Hard",
-            iconRes = R.drawable.ic_jersey
-        ),
-        GameMode(
-            id = "missing_xi",
-            title = "Missing Player from Starting XI",
-            description = "Spot the missing starter from iconic tournament lineups.",
-            difficultyLevel = "Hard",
-            iconRes = R.drawable.ic_pitch
-        ),
-        GameMode(
-            id = "transfer",
-            title = "Guess The Transfer Fee",
-            description = "Guess the initial fee paid for iconic football transfers.",
-            difficultyLevel = "Medium",
-            iconRes = R.drawable.ic_transfer
-        ),
-        GameMode(
-            id = "impostor",
-            title = "Who's the Impostor?",
-            description = "Three share a hidden connection. Spot the one who doesn't belong.",
-            difficultyLevel = "Hard",
-            iconRes = R.drawable.ic_impostor
-        )
-    )
+    val gameModes = offlineGameModes
 //    val cardColors = listOf(
 //        Color(0xFFE53935).copy(alpha = 0.85f), // Red
 //        Color(0xFFFDD835).copy(alpha = 0.85f), // Yellow

@@ -19,10 +19,12 @@ class TikiTakaEngine(val players: List<GridPlayer>) {
 
     private val playersByClub: Map<String, Set<Int>>
     private val playersByNation: Map<String, Set<Int>>
+    private val playersByTrophy: Map<String, Set<Int>>
 
     init {
         val clubMap = HashMap<String, MutableSet<Int>>()
         val nationMap = HashMap<String, MutableSet<Int>>()
+        val trophyMap = HashMap<String, MutableSet<Int>>()
         players.forEachIndexed { idx, player ->
             player.clubs.forEach { club ->
                 clubMap.getOrPut(club) { HashSet() }.add(idx)
@@ -30,15 +32,19 @@ class TikiTakaEngine(val players: List<GridPlayer>) {
             player.nationalities.forEach { nation ->
                 nationMap.getOrPut(nation) { HashSet() }.add(idx)
             }
+            player.trophies.forEach { trophy ->
+                trophyMap.getOrPut(trophy) { HashSet() }.add(idx)
+            }
         }
         playersByClub = clubMap
         playersByNation = nationMap
+        playersByTrophy = trophyMap
     }
 
     /**
      * Generates a valid random 3x3 board (rows x columns) where EVERY ONE of the 9 cells has
      * at least [minPlayersPerCell] valid matching players in `players_grid_clean.json`.
-     * Randomly mixes Clubs × Nations (primary) and Clubs × Clubs boards for high variety.
+     * Randomly mixes Trophy-featured boards (~55%), Clubs × Nations (~30%), and Clubs × Clubs (~15%).
      */
     fun generateValidBoard(
         random: Random = Random(System.nanoTime()),
@@ -46,23 +52,74 @@ class TikiTakaEngine(val players: List<GridPlayer>) {
     ): Pair<List<GridCriterion>, List<GridCriterion>> {
         val availableClubs = clubCatalog.filter { (playersByClub[it.value]?.size ?: 0) >= 40 }
         val availableNations = nationCatalog.filter { (playersByNation[it.value]?.size ?: 0) >= 40 }
+        val availableTrophies = TikiTakaTrophies.trophyCatalog.filter {
+            (playersByTrophy[it.value]?.size ?: 0) >= 10
+        }
 
-        // 75% Clubs × Nationalities, 25% Clubs × Clubs
-        val preferClubVsClub = random.nextInt(100) < 25
+        val roll = random.nextInt(100)
+        // 0 = Trophy-featured board (55%), 1 = Clubs × Nations (30%), 2 = Clubs × Clubs (15%)
+        val preferredTemplate = when {
+            availableTrophies.isNotEmpty() && roll < 55 -> 0
+            roll < 85 -> 1
+            else -> 2
+        }
 
-        repeat(250) { attempt ->
-            val clubVsClub = if (attempt < 150) preferClubVsClub else false
-            val rows = availableClubs.shuffled(random).take(3)
-            val cols = if (clubVsClub) {
-                availableClubs
-                    .filter { c -> rows.none { it.value == c.value } }
-                    .shuffled(random)
-                    .take(3)
-            } else {
-                availableNations.shuffled(random).take(3)
+        repeat(320) { attempt ->
+            val template = when {
+                attempt < 160 -> preferredTemplate
+                attempt < 240 -> 1
+                else -> 2
             }
 
-            if (rows.size == 3 && cols.size == 3 && isBoardSolvable(rows, cols, minPlayersPerCell)) {
+            val (rows, cols, cellMin) = when (template) {
+                0 -> {
+                    val trophyMin = minOf(minPlayersPerCell, 2)
+                    val pickedTrophy = availableTrophies.random(random)
+                    when (random.nextInt(3)) {
+                        0 -> {
+                            // 2 Clubs + 1 Trophy (rows) × 3 Nations (cols) -> e.g. World Cup × Argentina!
+                            val r = (availableClubs.shuffled(random).take(2) + pickedTrophy).shuffled(random)
+                            val c = availableNations.shuffled(random).take(3)
+                            Triple(r, c, trophyMin)
+                        }
+                        1 -> {
+                            // 3 Clubs (rows) × 2 Nations + 1 Trophy (cols) -> e.g. Real Madrid × UCL!
+                            val r = availableClubs.shuffled(random).take(3)
+                            val c = (availableNations.shuffled(random).take(2) + pickedTrophy).shuffled(random)
+                            Triple(r, c, trophyMin)
+                        }
+                        else -> {
+                            // 2 Clubs + 1 Trophy (rows) × 2 Nations + 1 different Trophy (cols)
+                            val otherTrophies = availableTrophies.filter { it.value != pickedTrophy.value }
+                            val r = (availableClubs.shuffled(random).take(2) + pickedTrophy).shuffled(random)
+                            val c = if (otherTrophies.isNotEmpty() && random.nextBoolean()) {
+                                (availableNations.shuffled(random).take(2) + otherTrophies.random(random)).shuffled(random)
+                            } else {
+                                availableClubs
+                                    .filter { club -> r.none { it.value == club.value } }
+                                    .shuffled(random)
+                                    .take(3)
+                            }
+                            Triple(r, c, trophyMin)
+                        }
+                    }
+                }
+                2 -> {
+                    val r = availableClubs.shuffled(random).take(3)
+                    val c = availableClubs
+                        .filter { club -> r.none { it.value == club.value } }
+                        .shuffled(random)
+                        .take(3)
+                    Triple(r, c, minPlayersPerCell)
+                }
+                else -> {
+                    val r = availableClubs.shuffled(random).take(3)
+                    val c = availableNations.shuffled(random).take(3)
+                    Triple(r, c, minPlayersPerCell)
+                }
+            }
+
+            if (rows.size == 3 && cols.size == 3 && isBoardSolvable(rows, cols, cellMin)) {
                 return rows to cols
             }
         }
@@ -71,11 +128,11 @@ class TikiTakaEngine(val players: List<GridPlayer>) {
         val fallbackRows = listOf(
             GridCriterion(CriterionType.CLUB, "Barcelona", "Barcelona"),
             GridCriterion(CriterionType.CLUB, "Real Madrid", "R. Madrid"),
-            GridCriterion(CriterionType.CLUB, "Man City", "Man City")
+            GridCriterion(CriterionType.TROPHY, TikiTakaTrophies.WORLD_CUP, "World Cup")
         )
         val fallbackCols = listOf(
             GridCriterion(CriterionType.NATION, "Spain", "Spain"),
-            GridCriterion(CriterionType.NATION, "Brazil", "Brazil"),
+            GridCriterion(CriterionType.NATION, "Argentina", "Argentina"),
             GridCriterion(CriterionType.NATION, "France", "France")
         )
         return fallbackRows to fallbackCols
@@ -107,6 +164,7 @@ class TikiTakaEngine(val players: List<GridPlayer>) {
     private fun matchingIndices(criterion: GridCriterion): Set<Int> = when (criterion.type) {
         CriterionType.CLUB -> playersByClub[criterion.value].orEmpty()
         CriterionType.NATION -> playersByNation[criterion.value].orEmpty()
+        CriterionType.TROPHY -> playersByTrophy[criterion.value].orEmpty()
     }
 
     /**
@@ -118,6 +176,7 @@ class TikiTakaEngine(val players: List<GridPlayer>) {
     fun matchesCriterion(player: GridPlayer, criterion: GridCriterion): Boolean = when (criterion.type) {
         CriterionType.CLUB -> criterion.value in player.clubs
         CriterionType.NATION -> criterion.value in player.nationalities
+        CriterionType.TROPHY -> criterion.value in player.trophies
     }
 
     /**
@@ -200,12 +259,23 @@ class TikiTakaEngine(val players: List<GridPlayer>) {
                     }
                 }
 
+                val trophyArr = obj.optJSONArray("trophies")
+                val trophies = HashSet<String>()
+                if (trophyArr != null) {
+                    for (j in 0 until trophyArr.length()) {
+                        trophies.add(trophyArr.getString(j))
+                    }
+                }
+
+                val normalized = normalizeText(name)
+
                 list.add(
                     GridPlayer(
                         name = name,
-                        normalizedName = normalizeText(name),
+                        normalizedName = normalized,
                         nationalities = nationalities,
-                        clubs = clubs
+                        clubs = clubs,
+                        trophies = trophies
                     )
                 )
             }
