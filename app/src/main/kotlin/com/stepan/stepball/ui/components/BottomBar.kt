@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,7 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.OnSurfaceVariant
@@ -37,8 +41,9 @@ import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 
 @Composable
 fun BottomBar(
-    selectedTab: Int = 0, // 0 = Home, 1 = Friends, 2 = Profile
+    selectedTab: Int = 0, // 0 = Home, 1 = Online, 2 = Friends, 3 = Profile
     onHomeClick: () -> Unit,
+    onOnlineClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {},
     onAccountClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -60,7 +65,7 @@ fun BottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BottomBarItem(
@@ -72,17 +77,25 @@ fun BottomBar(
                 )
 
                 BottomBarItem(
-                    label = "Friends",
-                    icon = if (selectedTab == 1) Icons.Rounded.Group else Icons.Outlined.Group,
+                    label = "Online",
+                    icon = if (selectedTab == 1) Icons.Rounded.Public else Icons.Outlined.Public,
                     isSelected = selectedTab == 1,
+                    onClick = onOnlineClick,
+                    modifier = Modifier.weight(1f)
+                )
+
+                BottomBarItem(
+                    label = "Friends",
+                    icon = if (selectedTab == 2) Icons.Rounded.Group else Icons.Outlined.Group,
+                    isSelected = selectedTab == 2,
                     onClick = onFriendsClick,
                     modifier = Modifier.weight(1f)
                 )
 
                 BottomBarItem(
                     label = "Profile",
-                    icon = if (selectedTab == 2) Icons.Rounded.Person else Icons.Outlined.PersonOutline,
-                    isSelected = selectedTab == 2,
+                    icon = if (selectedTab == 3) Icons.Rounded.Person else Icons.Outlined.PersonOutline,
+                    isSelected = selectedTab == 3,
                     onClick = onAccountClick,
                     modifier = Modifier.weight(1f)
                 )
@@ -104,23 +117,27 @@ private fun BottomBarItem(
 
     Row(
         modifier = modifier
-            .height(48.dp)
+            .height(46.dp)
             .clip(FullRoundedShape)
             .background(bgColor)
-            .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = contentColor,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(17.dp)
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = contentColor
+            fontSize = 11.sp,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

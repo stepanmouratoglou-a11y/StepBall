@@ -1,14 +1,15 @@
 package com.stepan.stepball.model
 
 import androidx.annotation.DrawableRes
+import com.stepan.stepball.R
 
-data class GameMode(
+open class GameMode(
     val id: String,
     val title: String,
     val description: String,
     val difficultyLevel: String,
-    @DrawableRes val iconRes: Int
-){
+    @param:DrawableRes val iconRes: Int
+) {
     val xpReward: Int
         get() = when (difficultyLevel.trim().lowercase()) {
             "easy" -> 50
@@ -18,6 +19,47 @@ data class GameMode(
             else -> 50
         }
 }
+
+/**
+ * Dynamic online multiplayer game mode extending [GameMode].
+ * Add new online modes to [onlineGameModes] and they automatically appear in OnlinePlayScreen.
+ */
+class OnlineGameMode(
+    id: String,
+    title: String,
+    description: String,
+    difficultyLevel: String,
+    @param:DrawableRes iconRes: Int,
+    val maxPlayers: Int = 2,
+    val playerFormatLabel: String = "1v1 Multiplayer"
+) : GameMode(
+    id = id,
+    title = title,
+    description = description,
+    difficultyLevel = difficultyLevel,
+    iconRes = iconRes
+)
+
+val onlineGameModes: List<OnlineGameMode> = listOf(
+    OnlineGameMode(
+        id = "tiki_taka",
+        title = "Tiki Taka",
+        description = "Clubs × Nationalities • 3×3 grid",
+        difficultyLevel = "Hard",
+        iconRes = R.drawable.ic_tiki_taka,
+        maxPlayers = 2,
+        playerFormatLabel = "1v1 • 2 Players"
+    ),
+    OnlineGameMode(
+        id = "find_imposter",
+        title = "Find the Imposter",
+        description = "Secret reveal cards • Group voting",
+        difficultyLevel = "Medium",
+        iconRes = R.drawable.ic_impostor,
+        maxPlayers = 8,
+        playerFormatLabel = "3–8 Players"
+    )
+)
 /*
 
 Transfer Fee Trivia: "Which player moved for the higher transfer fee?" (Higher/Lower style).

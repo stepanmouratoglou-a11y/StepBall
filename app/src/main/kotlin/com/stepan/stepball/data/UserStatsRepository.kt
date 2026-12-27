@@ -79,7 +79,10 @@ class UserStatsRepository(
         ModeMeta("career", "Career Path", R.drawable.ic_career_path, isPrimaryAccent = false),
         ModeMeta("number", "Guess The Number", R.drawable.ic_jersey, isPrimaryAccent = true),
         ModeMeta("missing_xi", "Missing Player from Starting XI", R.drawable.ic_pitch, isPrimaryAccent = false),
-        ModeMeta("transfer", "Guess The Transfer Fee", R.drawable.ic_transfer, isPrimaryAccent = true)
+        ModeMeta("transfer", "Guess The Transfer Fee", R.drawable.ic_transfer, isPrimaryAccent = true),
+        ModeMeta("impostor", "Who's the Impostor?", R.drawable.ic_impostor, isPrimaryAccent = false),
+        ModeMeta("tiki_taka", "Tiki Taka", R.drawable.ic_tiki_taka, isPrimaryAccent = true),
+        ModeMeta("find_imposter", "Find the Imposter", R.drawable.ic_impostor, isPrimaryAccent = false)
     )
 
     /**
@@ -429,6 +432,7 @@ class UserStatsRepository(
             xpForNextLevel = xpForNextLevel,
             streakDays = activeStreak,
             bestStreak = bestStreak,
+            lastPlayedDate = lastPlayedStr.orEmpty(),
             completedDaysInCycle = (activeStreak % 5).let { if (activeStreak > 0 && it == 0) 5 else it },
             gamesPlayed = gamesPlayed,
             accuracyPercent = accuracy,
@@ -567,6 +571,7 @@ class UserStatsRepository(
             xpForNextLevel = xpRequiredForLevel(level),
             streakDays = activeStreak,
             bestStreak = bestStreak,
+            lastPlayedDate = lastPlayedStr.orEmpty(),
             completedDaysInCycle = (activeStreak % 5).let { if (activeStreak > 0 && it == 0) 5 else it },
             gamesPlayed = gamesPlayed,
             accuracyPercent = accuracy,

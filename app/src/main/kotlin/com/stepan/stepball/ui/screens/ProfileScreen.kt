@@ -1,5 +1,7 @@
 package com.stepan.stepball.ui.screens
 
+import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,9 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -34,6 +40,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,11 +56,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.stepan.stepball.R
+import com.stepan.stepball.data.StreakReminderSettings
 import com.stepan.stepball.data.rememberProfileImageBitmap
 import com.stepan.stepball.model.BannerTheme
 import com.stepan.stepball.model.UserStats
@@ -60,28 +74,37 @@ import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Background
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.MonoMedium
+import com.stepan.stepball.ui.theme.MonoSmall
 import com.stepan.stepball.ui.theme.OnSurface
 import com.stepan.stepball.ui.theme.OnSurfaceVariant
 import com.stepan.stepball.ui.theme.OutfitFont
 import com.stepan.stepball.ui.theme.OutlineVariant
 import com.stepan.stepball.ui.theme.Primary
+import com.stepan.stepball.ui.theme.Primary10
 import com.stepan.stepball.ui.theme.Primary95
 import com.stepan.stepball.ui.theme.Secondary
 import com.stepan.stepball.ui.theme.Secondary95
 import com.stepan.stepball.ui.theme.SurfaceContainerHigh
+import com.stepan.stepball.ui.theme.SurfaceContainerLow
 import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 import com.stepan.stepball.ui.theme.Tertiary
 
 @Composable
 fun ProfileScreen(
     userStats: UserStats,
+    streakReminderSettings: StreakReminderSettings = StreakReminderSettings(),
+    onToggleStreakReminder: (Boolean) -> Unit = {},
+    onStreakReminderTimeChange: (hour: Int, minute: Int) -> Unit = { _, _ -> },
     onHomeClick: () -> Unit = {},
+    onOnlineClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {},
     onEditProfileClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
     var soundEffectsEnabled by remember { mutableStateOf(true) }
-    var dailyReminderEnabled by remember { mutableStateOf(true) }
+    var showReminderTimePicker by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -265,23 +288,108 @@ fun ProfileScreen(
 
                                 PreferenceToggleRow(
                                     icon = Icons.Outlined.Notifications,
-                                    label = "Daily reminder",
-                                    checked = dailyReminderEnabled,
-                                    onCheckedChange = { dailyReminderEnabled = it }
+                                    label = "Daily streak reminder",
+                                    subtitle = if (streakReminderSettings.enabled) {
+                                        "Daily at ${streakReminderSettings.formattedTime(is24Hour)} if you haven't played"
+                                    } else {
+                                        "Get notified daily so you don't lose your streak"
+                                    },
+                                    checked = streakReminderSettings.enabled,
+                                    onCheckedChange = { enabled ->
+                                        onToggleStreakReminder(enabled)
+                                        if (enabled) {
+                                            showReminderTimePicker = true
+                                        }
+                                    }
                                 )
+
+                                AnimatedVisibility(visible = streakReminderSettings.enabled) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = AppSpacing.GutterLg),
+                                            thickness = 1.dp,
+                                            color = OutlineVariant.copy(alpha = 0.5f)
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { showReminderTimePicker = true }
+                                                .padding(
+                                                    horizontal = AppSpacing.GutterLg,
+                                                    vertical = 12.dp
+                                                ),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Schedule,
+                                                    contentDescription = "Reminder time",
+                                                    tint = Primary,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                                Column {
+                                                    Text(
+                                                        text = "Reminder time",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = OnSurface
+                                                    )
+                                                    Text(
+                                                        text = "Tap to schedule daily time",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = OnSurfaceVariant
+                                                    )
+                                                }
+                                            }
+
+                                            Surface(
+                                                shape = FullRoundedShape,
+                                                color = Primary95,
+                                                border = BorderStroke(1.dp, OutlineVariant)
+                                            ) {
+                                                Text(
+                                                    text = streakReminderSettings.formattedTime(is24Hour),
+                                                    style = MonoSmall,
+                                                    color = Primary10,
+                                                    modifier = Modifier.padding(
+                                                        horizontal = 12.dp,
+                                                        vertical = 6.dp
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
             BottomBar(
-                selectedTab = 2,
+                selectedTab = 3,
                 onHomeClick = onHomeClick,
+                onOnlineClick = onOnlineClick,
                 onFriendsClick = onFriendsClick,
                 onAccountClick = {},
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
+    }
+
+    if (showReminderTimePicker) {
+        DailyReminderTimePickerDialog(
+            initialHour = streakReminderSettings.hour,
+            initialMinute = streakReminderSettings.minute,
+            is24Hour = is24Hour,
+            onDismiss = { showReminderTimePicker = false },
+            onConfirm = { hour, minute ->
+                onStreakReminderTimeChange(hour, minute)
+                showReminderTimePicker = false
+            }
+        )
     }
 }
 @Composable
@@ -393,6 +501,7 @@ private fun PreferenceToggleRow(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -403,6 +512,9 @@ private fun PreferenceToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = AppSpacing.GutterSm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
         ) {
@@ -412,11 +524,20 @@ private fun PreferenceToggleRow(
                 tint = OnSurfaceVariant,
                 modifier = Modifier.size(22.dp)
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = OnSurface
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OnSurface
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OnSurfaceVariant
+                    )
+                }
+            }
         }
 
         Switch(
@@ -430,6 +551,108 @@ private fun PreferenceToggleRow(
                 uncheckedBorderColor = OutlineVariant
             )
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DailyReminderTimePickerDialog(
+    initialHour: Int,
+    initialMinute: Int,
+    is24Hour: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (hour: Int, minute: Int) -> Unit
+) {
+    val timePickerState = rememberTimePickerState(
+        initialHour = initialHour.coerceIn(0, 23),
+        initialMinute = initialMinute.coerceIn(0, 59),
+        is24Hour = is24Hour
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.PageMargin),
+            shape = RoundedCornerShape(24.dp),
+            color = SurfaceContainerLowest,
+            border = BorderStroke(1.dp, OutlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(AppSpacing.GutterXl),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Daily streak reminder",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = OnSurface
+                    )
+                    Text(
+                        text = "Choose what time each day you want to be reminded so you don't lose your streak.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OnSurfaceVariant
+                    )
+                }
+
+                TimePicker(
+                    state = timePickerState,
+                    colors = TimePickerDefaults.colors(
+                        clockDialColor = SurfaceContainerLow,
+                        selectorColor = Primary,
+                        containerColor = SurfaceContainerLowest,
+                        periodSelectorBorderColor = OutlineVariant,
+                        clockDialSelectedContentColor = Color.White,
+                        clockDialUnselectedContentColor = OnSurface,
+                        periodSelectorSelectedContainerColor = Primary95,
+                        periodSelectorUnselectedContainerColor = SurfaceContainerLow,
+                        periodSelectorSelectedContentColor = Primary10,
+                        periodSelectorUnselectedContentColor = OnSurfaceVariant,
+                        timeSelectorSelectedContainerColor = Primary95,
+                        timeSelectorUnselectedContainerColor = SurfaceContainerLow,
+                        timeSelectorSelectedContentColor = Primary10,
+                        timeSelectorUnselectedContentColor = OnSurface
+                    )
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(
+                            text = "Cancel",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = OnSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onConfirm(timePickerState.hour, timePickerState.minute) },
+                        shape = FullRoundedShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Primary,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text(
+                            text = "Save Time",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 @Composable

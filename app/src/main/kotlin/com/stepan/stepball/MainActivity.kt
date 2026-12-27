@@ -10,6 +10,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -24,16 +36,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.util.Consumer
 import com.stepan.stepball.data.AuthRepository
+import com.stepan.stepball.data.FindImposterRepository
 import com.stepan.stepball.data.FriendRequestNotifier
 import com.stepan.stepball.data.FriendsRepository
+import com.stepan.stepball.data.PrivateRoomRepository
+import com.stepan.stepball.data.StreakReminderManager
+import com.stepan.stepball.data.TikiTakaEngine
+import com.stepan.stepball.data.TikiTakaOnlineRepository
 import com.stepan.stepball.data.UserStatsRepository
 import com.stepan.stepball.model.FriendEntry
 import com.stepan.stepball.model.FriendRequest
+import com.stepan.stepball.model.GameInvite
 import com.stepan.stepball.model.GameMode
+import com.stepan.stepball.model.OnlineRoomHeader
 import com.stepan.stepball.model.UserStats
+import com.stepan.stepball.model.onlineGameModes
 import com.stepan.stepball.ui.screens.AuthScreen
 import com.stepan.stepball.ui.screens.CareerPathScreen
 import com.stepan.stepball.ui.screens.EditProfileScreen
+import com.stepan.stepball.ui.screens.FindTheImposterScreen
 import com.stepan.stepball.ui.screens.FriendsScreen
 import com.stepan.stepball.ui.screens.GuessTheLogoScreen
 import com.stepan.stepball.ui.screens.GuessTheNumberScreen
@@ -43,10 +64,16 @@ import com.stepan.stepball.ui.screens.GuessTheTransferScreen
 import com.stepan.stepball.ui.screens.HomeScreen
 import com.stepan.stepball.ui.screens.LoadingScreen
 import com.stepan.stepball.ui.screens.MissingXiScreen
+import com.stepan.stepball.ui.screens.OnlinePlayScreen
+import com.stepan.stepball.ui.screens.PrivateRoomLobbyScreen
 import com.stepan.stepball.ui.screens.ProfileScreen
+import com.stepan.stepball.ui.screens.TikiTakaScreen
+import com.stepan.stepball.ui.screens.WhosTheImpostorScreen
 import com.stepan.stepball.ui.theme.StepBallTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,7 +82,12 @@ class MainActivity : ComponentActivity() {
         val statsRepository = UserStatsRepository(applicationContext)
         val authRepository = AuthRepository()
         val friendsRepository = FriendsRepository()
+        val onlineRepository = TikiTakaOnlineRepository()
+        val findImposterRepository = FindImposterRepository()
+        val privateRoomRepository = PrivateRoomRepository()
         val friendRequestNotifier = FriendRequestNotifier(applicationContext)
+        val streakReminderManager = StreakReminderManager(applicationContext)
+        streakReminderManager.rescheduleIfEnabled()
 
         setContent {
             StepBallTheme {
@@ -66,6 +98,7 @@ class MainActivity : ComponentActivity() {
                 var selectedTab by rememberSaveable { mutableIntStateOf(initialTab) }
                 val tabHistory = remember { mutableStateListOf<Int>() }
                 var activeMode by remember { mutableStateOf<GameMode?>(null) }
+                var activeOnlineRoom by remember { mutableStateOf<OnlineRoomHeader?>(null) }
                 var quizSessionId by remember { mutableIntStateOf(0) }
                 var isEditingProfile by remember { mutableStateOf(false) }
                 var hasNotificationPermission by remember {
@@ -82,12 +115,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Handle tapping a friend-request notification while app is already open
+                // Handle tapping a friend-request or game-invite notification while app is already open
                 DisposableEffect(Unit) {
                     val listener = Consumer<Intent> { newIntent ->
                         val targetTab = newIntent.getIntExtra(FriendRequestNotifier.EXTRA_OPEN_TAB, -1)
-                        if (targetTab in 0..2) {
+                        if (targetTab in 0..3) {
                             activeMode = null
+                            activeOnlineRoom = null
                             isEditingProfile = false
                             showLoadingScreen = false
                             navigateToTab(targetTab)
@@ -101,7 +135,8 @@ class MainActivity : ComponentActivity() {
                 val isInMainShell = !showLoadingScreen &&
                     (authRepository.currentUser != null || continuedAsGuest)
                 val canNavigateBack = isInMainShell && (
-                    activeMode != null ||
+                    activeOnlineRoom != null ||
+                        activeMode != null ||
                         isEditingProfile ||
                         tabHistory.isNotEmpty() ||
                         selectedTab != 0
@@ -109,6 +144,7 @@ class MainActivity : ComponentActivity() {
 
                 BackHandler(enabled = canNavigateBack) {
                     when {
+                        activeOnlineRoom != null -> activeOnlineRoom = null
                         activeMode != null -> activeMode = null
                         isEditingProfile -> isEditingProfile = false
                         tabHistory.isNotEmpty() -> {
@@ -127,6 +163,15 @@ class MainActivity : ComponentActivity() {
                 val userStats by remember(currentUid) {
                     statsRepository.observeUserStats(currentUid)
                 }.collectAsState(initial = UserStats())
+
+                val streakReminderSettings by streakReminderManager.settings.collectAsState()
+
+                LaunchedEffect(userStats.streakDays, userStats.lastPlayedDate) {
+                    streakReminderManager.updateStreakSnapshot(
+                        streakDays = userStats.streakDays,
+                        lastPlayedDate = userStats.lastPlayedDate
+                    )
+                }
 
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission()
@@ -160,12 +205,38 @@ class MainActivity : ComponentActivity() {
                     else flowOf(emptyList<FriendRequest>())
                 }.collectAsState(initial = emptyList())
 
-                // Trigger system notification whenever a new incoming friend request arrives
+                val incomingGameInvites by remember(currentUid) {
+                    if (currentUid != null) onlineRepository.observeIncomingGameInvites(currentUid)
+                    else flowOf(emptyList<GameInvite>())
+                }.collectAsState(initial = emptyList())
+
+                val activeRoomCode = activeOnlineRoom?.roomCode
+                val liveRoomHeader by remember(activeRoomCode) {
+                    if (activeRoomCode != null) privateRoomRepository.observeRoomHeader(activeRoomCode)
+                    else flowOf(null)
+                }.collectAsState(initial = activeOnlineRoom)
+
+                // Trigger system notifications for incoming friend requests & game invites
                 LaunchedEffect(currentUid, friendRequests, hasNotificationPermission) {
                     if (currentUid != null && hasNotificationPermission) {
                         friendRequestNotifier.notifyForNewRequests(currentUid, friendRequests)
                     }
                 }
+                LaunchedEffect(currentUid, incomingGameInvites, hasNotificationPermission) {
+                    if (currentUid != null && hasNotificationPermission) {
+                        friendRequestNotifier.notifyForNewGameInvites(currentUid, incomingGameInvites)
+                    }
+                }
+
+                fun resolvedPlayerName(): String = userStats.profile.displayName
+                    .ifBlank { userStats.name }
+                    .ifBlank { currentUser?.displayName.orEmpty() }
+                    .ifBlank { currentUser?.email?.substringBefore("@").orEmpty() }
+                    .ifBlank { "Player" }
+
+                fun resolvedPlayerInitials(): String = userStats.profile.initials
+                    .ifBlank { userStats.initials }
+                    .ifBlank { resolvedPlayerName().take(2).uppercase() }
 
                 if (showLoadingScreen) {
                     LoadingScreen(
@@ -177,6 +248,82 @@ class MainActivity : ComponentActivity() {
                         onAuthSuccess = { /* authStateFlow updates currentUser automatically */ },
                         onContinueAsGuest = { continuedAsGuest = true }
                     )
+                } else if (activeOnlineRoom != null && currentUid != null) {
+                    val effectiveHeader = liveRoomHeader ?: activeOnlineRoom!!
+                    val roomCode = effectiveHeader.roomCode
+                    val roomStatus = effectiveHeader.status
+                    val roomModeId = effectiveHeader.modeId
+
+                    when {
+                        roomStatus == PrivateRoomRepository.STATUS_SELECTING_GAME -> {
+                            PrivateRoomLobbyScreen(
+                                roomCode = roomCode,
+                                currentUid = currentUid,
+                                friends = friends,
+                                repository = privateRoomRepository,
+                                onInviteFriendToRoom = { friend, code, chosenMode ->
+                                    onlineRepository.sendGameInvite(
+                                        fromUid = currentUid,
+                                        fromName = resolvedPlayerName(),
+                                        toUid = friend.id,
+                                        roomCode = code,
+                                        modeId = chosenMode?.id ?: "lobby",
+                                        modeTitle = chosenMode?.title ?: "Private Room"
+                                    )
+                                },
+                                onLeaveRoom = { activeOnlineRoom = null }
+                            )
+                        }
+                        roomModeId == FindImposterRepository.MODE_ID -> {
+                            FindTheImposterScreen(
+                                roomCode = roomCode,
+                                currentUid = currentUid,
+                                friends = friends,
+                                repository = findImposterRepository,
+                                onInviteFriendToRoom = { friend, code ->
+                                    onlineRepository.sendGameInvite(
+                                        fromUid = currentUid,
+                                        fromName = resolvedPlayerName(),
+                                        toUid = friend.id,
+                                        roomCode = code,
+                                        modeId = FindImposterRepository.MODE_ID,
+                                        modeTitle = "Find the Imposter"
+                                    )
+                                },
+                                onRoundXpEarned = { won, xpEarned ->
+                                    scope.launch {
+                                        statsRepository.recordGameResult(
+                                            modeId = "find_imposter",
+                                            correctAnswers = if (won) 1 else 0,
+                                            totalQuestions = 1,
+                                            xpEarned = xpEarned,
+                                            uid = currentUid
+                                        )
+                                    }
+                                },
+                                onLeaveRoom = { activeOnlineRoom = null }
+                            )
+                        }
+                        else -> {
+                            TikiTakaScreen(
+                                roomCode = roomCode,
+                                currentUid = currentUid,
+                                onlineRepository = onlineRepository,
+                                onMatchXpEarned = { won, _, xpEarned ->
+                                    scope.launch {
+                                        statsRepository.recordGameResult(
+                                            modeId = "tiki_taka",
+                                            correctAnswers = if (won) 1 else 0,
+                                            totalQuestions = 1,
+                                            xpEarned = xpEarned,
+                                            uid = currentUid
+                                        )
+                                    }
+                                },
+                                onLeaveRoom = { activeOnlineRoom = null }
+                            )
+                        }
+                    }
                 } else if (isEditingProfile) {
                     EditProfileScreen(
                         initialProfile = userStats.profile,
@@ -190,153 +337,397 @@ class MainActivity : ComponentActivity() {
                         onCancel = { isEditingProfile = false }
                     )
                 } else {
-                    val mode = activeMode
-                    if (mode != null) {
-                        key(quizSessionId) {
-                            when (mode.id) {
-                                "logo" -> GuessTheLogoScreen(
-                                    difficultyLabel = mode.difficultyLevel,
-                                    xpReward = mode.xpReward,
-                                    onFinish = { correct, total, xpEarned ->
-                                        scope.launch {
-                                            statsRepository.recordGameResult(
-                                                modeId = "logo",
-                                                correctAnswers = correct,
-                                                totalQuestions = total,
-                                                xpEarned = xpEarned,
-                                                uid = currentUid
-                                            )
-                                        }
+                    AnimatedContent(
+                        targetState = activeMode,
+                        contentKey = { mode ->
+                            if (mode != null) "quiz_${mode.id}_$quizSessionId" else "main_tabs"
+                        },
+                        transitionSpec = {
+                            if (targetState != null) {
+                                // Entering a quiz: quiz gently rises & scales in while Home recedes slightly back
+                                (fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                                    scaleIn(
+                                        initialScale = 0.94f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.84f,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    ) +
+                                    slideInVertically(
+                                        initialOffsetY = { it / 16 },
+                                        animationSpec = tween(240, easing = FastOutSlowInEasing)
+                                    )) togetherWith
+                                    (fadeOut(animationSpec = tween(170)) +
+                                        scaleOut(
+                                            targetScale = 0.95f,
+                                            animationSpec = tween(190, easing = FastOutSlowInEasing)
+                                        ))
+                            } else {
+                                // Returning from a quiz: quiz subtly shrinks away while Home comes back forward
+                                (fadeIn(animationSpec = tween(210, easing = FastOutSlowInEasing)) +
+                                    scaleIn(
+                                        initialScale = 0.96f,
+                                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                    )) togetherWith
+                                    (fadeOut(animationSpec = tween(160)) +
+                                        scaleOut(
+                                            targetScale = 0.94f,
+                                            animationSpec = tween(180, easing = FastOutSlowInEasing)
+                                        ) +
+                                        slideOutVertically(
+                                            targetOffsetY = { it / 18 },
+                                            animationSpec = tween(180, easing = FastOutSlowInEasing)
+                                        ))
+                            }
+                        },
+                        label = "quiz_screen_transition"
+                    ) { mode ->
+                        if (mode != null) {
+                            key(quizSessionId) {
+                                when (mode.id) {
+                                    "logo" -> GuessTheLogoScreen(
+                                        difficultyLabel = mode.difficultyLevel,
+                                        xpReward = mode.xpReward,
+                                        onFinish = { correct, total, xpEarned ->
+                                            scope.launch {
+                                                statsRepository.recordGameResult(
+                                                    modeId = "logo",
+                                                    correctAnswers = correct,
+                                                    totalQuestions = total,
+                                                    xpEarned = xpEarned,
+                                                    uid = currentUid
+                                                )
+                                            }
+                                            activeMode = null
+                                        },
+                                        onCloseClick = { activeMode = null }
+                                    )
+                                    "career" -> CareerPathScreen(
+                                        difficultyLabel = mode.difficultyLevel,
+                                        xpReward = mode.xpReward,
+                                        onFinish = { correct, total, xpEarned ->
+                                            scope.launch {
+                                                statsRepository.recordGameResult(
+                                                    modeId = "career",
+                                                    correctAnswers = correct,
+                                                    totalQuestions = total,
+                                                    xpEarned = xpEarned,
+                                                    uid = currentUid
+                                                )
+                                            }
+                                            activeMode = null
+                                        },
+                                        onCloseClick = { activeMode = null }
+                                    )
+                                    "stadium" -> GuessTheStadiumScreen(
+                                        difficultyLabel = mode.difficultyLevel,
+                                        xpReward = mode.xpReward,
+                                        onFinish = { correct, total, xpEarned ->
+                                            scope.launch {
+                                                statsRepository.recordGameResult(
+                                                    modeId = "stadium",
+                                                    correctAnswers = correct,
+                                                    totalQuestions = total,
+                                                    xpEarned = xpEarned,
+                                                    uid = currentUid
+                                                )
+                                            }
+                                            activeMode = null
+                                        },
+                                        onCloseClick = { activeMode = null }
+                                    )
+                                    "player" -> GuessThePlayerScreen(
+                                        difficultyLabel = mode.difficultyLevel,
+                                        xpReward = mode.xpReward,
+                                        onFinish = { correct, total, xpEarned ->
+                                            scope.launch {
+                                                statsRepository.recordGameResult(
+                                                    modeId = "player",
+                                                    correctAnswers = correct,
+                                                    totalQuestions = total,
+                                                    xpEarned = xpEarned,
+                                                    uid = currentUid
+                                                )
+                                            }
+                                            activeMode = null
+                                        },
+                                        onCloseClick = { activeMode = null }
+                                    )
+                                    "number" -> GuessTheNumberScreen(
+                                        difficultyLabel = mode.difficultyLevel,
+                                        xpReward = mode.xpReward,
+                                        onFinish = { correct, total, xpEarned ->
+                                            scope.launch {
+                                                statsRepository.recordGameResult(
+                                                    modeId = "number",
+                                                    correctAnswers = correct,
+                                                    totalQuestions = total,
+                                                    xpEarned = xpEarned,
+                                                    uid = currentUid
+                                                )
+                                            }
+                                            activeMode = null
+                                        },
+                                        onCloseClick = { activeMode = null }
+                                    )
+                                    "missing_xi" -> MissingXiScreen(
+                                        difficultyLabel = mode.difficultyLevel,
+                                        xpReward = mode.xpReward,
+                                        onFinish = { correct, total, xpEarned ->
+                                            scope.launch {
+                                                statsRepository.recordGameResult(
+                                                    modeId = "missing_xi",
+                                                    correctAnswers = correct,
+                                                    totalQuestions = total,
+                                                    xpEarned = xpEarned,
+                                                    uid = currentUid
+                                                )
+                                            }
+                                            activeMode = null
+                                        },
+                                        onCloseClick = { activeMode = null }
+                                    )
+                                    "transfer" -> GuessTheTransferScreen(
+                                        difficultyLabel = mode.difficultyLevel,
+                                        xpReward = mode.xpReward,
+                                        onFinish = { correct, total, xpEarned ->
+                                            scope.launch {
+                                                statsRepository.recordGameResult(
+                                                    modeId = "transfer",
+                                                    correctAnswers = correct,
+                                                    totalQuestions = total,
+                                                    xpEarned = xpEarned,
+                                                    uid = currentUid
+                                                )
+                                            }
+                                            activeMode = null
+                                        },
+                                        onCloseClick = { activeMode = null }
+                                    )
+                                    "impostor" -> WhosTheImpostorScreen(
+                                        difficultyLabel = mode.difficultyLevel,
+                                        xpReward = mode.xpReward,
+                                        onFinish = { correct, total, xpEarned ->
+                                            scope.launch {
+                                                statsRepository.recordGameResult(
+                                                    modeId = "impostor",
+                                                    correctAnswers = correct,
+                                                    totalQuestions = total,
+                                                    xpEarned = xpEarned,
+                                                    uid = currentUid
+                                                )
+                                            }
+                                            activeMode = null
+                                        },
+                                        onCloseClick = { activeMode = null }
+                                    )
+                                    else -> {
                                         activeMode = null
-                                    },
-                                    onCloseClick = { activeMode = null }
-                                )
-                                "career" -> CareerPathScreen(
-                                    difficultyLabel = mode.difficultyLevel,
-                                    xpReward = mode.xpReward,
-                                    onFinish = { correct, total, xpEarned ->
-                                        scope.launch {
-                                            statsRepository.recordGameResult(
-                                                modeId = "career",
-                                                correctAnswers = correct,
-                                                totalQuestions = total,
-                                                xpEarned = xpEarned,
-                                                uid = currentUid
-                                            )
-                                        }
-                                        activeMode = null
-                                    },
-                                    onCloseClick = { activeMode = null }
-                                )
-                                "stadium" -> GuessTheStadiumScreen(
-                                    difficultyLabel = mode.difficultyLevel,
-                                    xpReward = mode.xpReward,
-                                    onFinish = { correct, total, xpEarned ->
-                                        scope.launch {
-                                            statsRepository.recordGameResult(
-                                                modeId = "stadium",
-                                                correctAnswers = correct,
-                                                totalQuestions = total,
-                                                xpEarned = xpEarned,
-                                                uid = currentUid
-                                            )
-                                        }
-                                        activeMode = null
-                                    },
-                                    onCloseClick = { activeMode = null }
-                                )
-                                "player" -> GuessThePlayerScreen(
-                                    difficultyLabel = mode.difficultyLevel,
-                                    xpReward = mode.xpReward,
-                                    onFinish = { correct, total, xpEarned ->
-                                        scope.launch {
-                                            statsRepository.recordGameResult(
-                                                modeId = "player",
-                                                correctAnswers = correct,
-                                                totalQuestions = total,
-                                                xpEarned = xpEarned,
-                                                uid = currentUid
-                                            )
-                                        }
-                                        activeMode = null
-                                    },
-                                    onCloseClick = { activeMode = null }
-                                )
-                                "number" -> GuessTheNumberScreen(
-                                    difficultyLabel = mode.difficultyLevel,
-                                    xpReward = mode.xpReward,
-                                    onFinish = { correct, total, xpEarned ->
-                                        scope.launch {
-                                            statsRepository.recordGameResult(
-                                                modeId = "number",
-                                                correctAnswers = correct,
-                                                totalQuestions = total,
-                                                xpEarned = xpEarned,
-                                                uid = currentUid
-                                            )
-                                        }
-                                        activeMode = null
-                                    },
-                                    onCloseClick = { activeMode = null }
-                                )
-                                "missing_xi" -> MissingXiScreen(
-                                    difficultyLabel = mode.difficultyLevel,
-                                    xpReward = mode.xpReward,
-                                    onFinish = { correct, total, xpEarned ->
-                                        scope.launch {
-                                            statsRepository.recordGameResult(
-                                                modeId = "missing_xi",
-                                                correctAnswers = correct,
-                                                totalQuestions = total,
-                                                xpEarned = xpEarned,
-                                                uid = currentUid
-                                            )
-                                        }
-                                        activeMode = null
-                                    },
-                                    onCloseClick = { activeMode = null }
-                                )
-                                "transfer" -> GuessTheTransferScreen(
-                                    difficultyLabel = mode.difficultyLevel,
-                                    xpReward = mode.xpReward,
-                                    onFinish = { correct, total, xpEarned ->
-                                        scope.launch {
-                                            statsRepository.recordGameResult(
-                                                modeId = "transfer",
-                                                correctAnswers = correct,
-                                                totalQuestions = total,
-                                                xpEarned = xpEarned,
-                                                uid = currentUid
-                                            )
-                                        }
-                                        activeMode = null
-                                    },
-                                    onCloseClick = { activeMode = null }
-                                )
-                                else -> {
-                                    activeMode = null
+                                    }
                                 }
                             }
-                        }
-                    } else {
-                        when (selectedTab) {
+                        } else {
+                            when (selectedTab) {
                             0 -> HomeScreen(
                                 userStats = userStats,
-                                onFriendsClick = { navigateToTab(1) },
-                                onAccountClick = { navigateToTab(2) },
+                                onOnlineClick = { navigateToTab(1) },
+                                onFriendsClick = { navigateToTab(2) },
+                                onAccountClick = { navigateToTab(3) },
                                 onModeClick = { selectedMode ->
                                     quizSessionId += 1
                                     activeMode = selectedMode
                                 }
                             )
-                            1 -> FriendsScreen(
+                            1 -> OnlinePlayScreen(
+                                isSignedIn = currentUid != null,
+                                friends = friends,
+                                incomingInvites = incomingGameInvites,
+                                modes = onlineGameModes,
+                                onBackClick = { navigateToTab(0) },
+                                onHomeClick = { navigateToTab(0) },
+                                onFriendsClick = { navigateToTab(2) },
+                                onAccountClick = { navigateToTab(3) },
+                                onQuickMatch = { mode ->
+                                    val uid = currentUid
+                                        ?: return@OnlinePlayScreen Result.failure(IllegalStateException("Sign in first."))
+                                    if (mode.id == FindImposterRepository.MODE_ID) {
+                                        findImposterRepository.findOrCreateQuickMatch(
+                                            uid = uid,
+                                            displayName = resolvedPlayerName(),
+                                            initials = resolvedPlayerInitials()
+                                        )
+                                    } else {
+                                        val engine = withContext(Dispatchers.IO) {
+                                            TikiTakaEngine.getInstance(applicationContext)
+                                        }
+                                        onlineRepository.findOrCreateQuickMatch(
+                                            uid = uid,
+                                            displayName = resolvedPlayerName(),
+                                            initials = resolvedPlayerInitials(),
+                                            engine = engine,
+                                            modeId = mode.id
+                                        )
+                                    }
+                                },
+                                onCancelQuickMatch = { code ->
+                                    if (currentUid != null) {
+                                        onlineRepository.cancelWaitingRoom(code, currentUid)
+                                        findImposterRepository.leaveRoom(code, currentUid)
+                                        privateRoomRepository.leaveLobby(code, currentUid)
+                                    }
+                                },
+                                onCreatePrivateRoom = {
+                                    val uid = currentUid
+                                        ?: return@OnlinePlayScreen Result.failure(IllegalStateException("Sign in first."))
+                                    privateRoomRepository.createGenericPrivateRoom(
+                                        hostUid = uid,
+                                        hostName = resolvedPlayerName(),
+                                        hostInitials = resolvedPlayerInitials()
+                                    )
+                                },
+                                onJoinRoomByCode = { code ->
+                                    val uid = currentUid
+                                        ?: return@OnlinePlayScreen Result.failure(IllegalStateException("Sign in first."))
+                                    val header = privateRoomRepository
+                                        .lookupRoomHeader(code)
+                                        .getOrElse { return@OnlinePlayScreen Result.failure(it) }
+                                    when {
+                                        header.status == PrivateRoomRepository.STATUS_SELECTING_GAME -> {
+                                            privateRoomRepository.joinLobbyRoom(
+                                                rawCode = header.roomCode,
+                                                uid = uid,
+                                                displayName = resolvedPlayerName(),
+                                                initials = resolvedPlayerInitials()
+                                            )
+                                        }
+                                        header.modeId == FindImposterRepository.MODE_ID -> {
+                                            findImposterRepository.joinRoomByCode(
+                                                rawCode = header.roomCode,
+                                                uid = uid,
+                                                displayName = resolvedPlayerName(),
+                                                initials = resolvedPlayerInitials()
+                                            )
+                                        }
+                                        else -> {
+                                            onlineRepository.joinRoomByCode(
+                                                rawCode = header.roomCode,
+                                                guestUid = uid,
+                                                guestName = resolvedPlayerName(),
+                                                guestInitials = resolvedPlayerInitials()
+                                            )
+                                        }
+                                    }
+                                },
+                                onOpenRoom = { code ->
+                                    scope.launch {
+                                        val header = privateRoomRepository
+                                            .lookupRoomHeader(code)
+                                            .getOrDefault(
+                                                OnlineRoomHeader(
+                                                    roomCode = code,
+                                                    modeId = "",
+                                                    status = PrivateRoomRepository.STATUS_SELECTING_GAME
+                                                )
+                                            )
+                                        activeOnlineRoom = header
+                                    }
+                                },
+                                onInviteFriendToRoom = { friend, existingRoomCode ->
+                                    val uid = currentUid
+                                        ?: return@OnlinePlayScreen Result.failure(IllegalStateException("Sign in first."))
+                                    val code = existingRoomCode ?: privateRoomRepository.createGenericPrivateRoom(
+                                        hostUid = uid,
+                                        hostName = resolvedPlayerName(),
+                                        hostInitials = resolvedPlayerInitials()
+                                    ).getOrElse { return@OnlinePlayScreen Result.failure(it) }
+                                    val header = privateRoomRepository.lookupRoomHeader(code).getOrNull()
+                                    val chosenMode = onlineGameModes.find { it.id == header?.modeId }
+                                    onlineRepository.sendGameInvite(
+                                        fromUid = uid,
+                                        fromName = resolvedPlayerName(),
+                                        toUid = friend.id,
+                                        roomCode = code,
+                                        modeId = chosenMode?.id ?: "lobby",
+                                        modeTitle = chosenMode?.title ?: "Private Room"
+                                    ).map { code }
+                                },
+                                onAcceptGameInvite = { invite ->
+                                    val uid = currentUid
+                                        ?: return@OnlinePlayScreen Result.failure(IllegalStateException("Sign in first."))
+                                    val header = privateRoomRepository
+                                        .lookupRoomHeader(invite.roomCode)
+                                        .getOrElse { return@OnlinePlayScreen Result.failure(it) }
+                                    val joinRes = when {
+                                        header.status == PrivateRoomRepository.STATUS_SELECTING_GAME -> {
+                                            privateRoomRepository.joinLobbyRoom(
+                                                rawCode = header.roomCode,
+                                                uid = uid,
+                                                displayName = resolvedPlayerName(),
+                                                initials = resolvedPlayerInitials()
+                                            )
+                                        }
+                                        header.modeId == FindImposterRepository.MODE_ID -> {
+                                            findImposterRepository.joinRoomByCode(
+                                                rawCode = header.roomCode,
+                                                uid = uid,
+                                                displayName = resolvedPlayerName(),
+                                                initials = resolvedPlayerInitials()
+                                            )
+                                        }
+                                        else -> {
+                                            onlineRepository.joinRoomByCode(
+                                                rawCode = header.roomCode,
+                                                guestUid = uid,
+                                                guestName = resolvedPlayerName(),
+                                                guestInitials = resolvedPlayerInitials()
+                                            )
+                                        }
+                                    }
+                                    if (joinRes.isSuccess) {
+                                        onlineRepository.respondToGameInvite(invite.id, "accepted")
+                                    }
+                                    joinRes
+                                },
+                                onDeclineGameInvite = { invite ->
+                                    scope.launch {
+                                        onlineRepository.respondToGameInvite(invite.id, "declined")
+                                    }
+                                }
+                            )
+                            2 -> FriendsScreen(
                                 userStats = userStats,
                                 friends = friends,
                                 friendRequests = friendRequests,
                                 userEmail = currentUser?.email,
                                 isSignedIn = currentUid != null,
                                 onHomeClick = { navigateToTab(0) },
-                                onAccountClick = { navigateToTab(2) },
+                                onOnlineClick = { navigateToTab(1) },
+                                onAccountClick = { navigateToTab(3) },
+                                onChallengeFriend = { friend ->
+                                    if (currentUid != null) {
+                                        scope.launch {
+                                            privateRoomRepository.createGenericPrivateRoom(
+                                                hostUid = currentUid,
+                                                hostName = resolvedPlayerName(),
+                                                hostInitials = resolvedPlayerInitials()
+                                            ).onSuccess { code ->
+                                                onlineRepository.sendGameInvite(
+                                                    fromUid = currentUid,
+                                                    fromName = resolvedPlayerName(),
+                                                    toUid = friend.id,
+                                                    roomCode = code,
+                                                    modeId = "lobby",
+                                                    modeTitle = "Private Room"
+                                                )
+                                                activeOnlineRoom = OnlineRoomHeader(
+                                                    roomCode = code,
+                                                    modeId = "",
+                                                    status = PrivateRoomRepository.STATUS_SELECTING_GAME
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
                                 onAcceptRequest = { request ->
                                     if (currentUid != null) {
                                         scope.launch {
@@ -356,10 +747,7 @@ class MainActivity : ComponentActivity() {
                                     if (currentUid == null) {
                                         Result.failure(IllegalStateException("Sign in to add friends."))
                                     } else {
-                                        val displayName = userStats.profile.displayName
-                                            .ifBlank { userStats.name }
-                                            .ifBlank { currentUser?.email?.substringBefore("@").orEmpty() }
-                                            .ifBlank { "Player" }
+                                        val displayName = resolvedPlayerName()
                                         val username = userStats.profile.username
                                             .trim()
                                             .removePrefix("@")
@@ -379,12 +767,27 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             )
-                            2 -> ProfileScreen(
+                            3 -> ProfileScreen(
                                 userStats = userStats,
+                                streakReminderSettings = streakReminderSettings,
+                                onToggleStreakReminder = { enabled ->
+                                    if (enabled &&
+                                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        !hasNotificationPermission
+                                    ) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    streakReminderManager.setEnabled(enabled)
+                                },
+                                onStreakReminderTimeChange = { hour, minute ->
+                                    streakReminderManager.setReminderTime(hour, minute)
+                                },
                                 onHomeClick = { navigateToTab(0) },
-                                onFriendsClick = { navigateToTab(1) },
+                                onOnlineClick = { navigateToTab(1) },
+                                onFriendsClick = { navigateToTab(2) },
                                 onEditProfileClick = { isEditingProfile = true }
                             )
+                            }
                         }
                     }
                 }

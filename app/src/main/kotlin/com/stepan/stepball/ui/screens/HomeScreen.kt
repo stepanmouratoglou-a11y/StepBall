@@ -50,6 +50,7 @@ import com.stepan.stepball.ui.theme.Secondary95
 @Composable
 fun HomeScreen(
     userStats: UserStats,
+    onOnlineClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
     onModeClick: (GameMode) -> Unit = {},
@@ -106,6 +107,13 @@ fun HomeScreen(
             description = "Guess the initial fee paid for iconic football transfers.",
             difficultyLevel = "Medium",
             iconRes = R.drawable.ic_transfer
+        ),
+        GameMode(
+            id = "impostor",
+            title = "Who's the Impostor?",
+            description = "Three share a hidden connection. Spot the one who doesn't belong.",
+            difficultyLevel = "Hard",
+            iconRes = R.drawable.ic_impostor
         )
     )
 //    val cardColors = listOf(
@@ -216,7 +224,7 @@ fun HomeScreen(
                         mode = mode,
                         cardColor = if (usePrimary) Primary95 else Secondary95,
                         accentColor = if (usePrimary) Primary else Secondary,
-                        onClick = { onModeClick(mode) } // <-- replace the empty TODO lambda
+                        onClick = { onModeClick(mode) }
                     )
                 }
             }
@@ -224,6 +232,7 @@ fun HomeScreen(
         BottomBar(
             selectedTab = 0,
             onHomeClick = {},
+            onOnlineClick = onOnlineClick,
             onFriendsClick = onFriendsClick,
             onAccountClick = onAccountClick,
             modifier = Modifier.align(Alignment.BottomCenter)

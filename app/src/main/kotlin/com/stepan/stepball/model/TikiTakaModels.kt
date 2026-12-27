@@ -1,0 +1,72 @@
+package com.stepan.stepball.model
+
+enum class CriterionType {
+    CLUB,
+    NATION
+}
+
+data class GridCriterion(
+    val type: CriterionType,
+    val value: String,
+    val label: String
+)
+
+data class GridPlayer(
+    val name: String,
+    val normalizedName: String,
+    val nationalities: Set<String>,
+    val clubs: Set<String>
+) {
+    val surname: String
+        get() {
+            val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+            return if (parts.size >= 2) parts.last() else name
+        }
+}
+
+data class TikiTakaCell(
+    val mark: String = "",        // "", "X", or "O"
+    val playerName: String = "",  // Full player name (prevents duplicates)
+    val displayName: String = ""  // Short surname shown on grid tile
+)
+
+data class TikiTakaRoom(
+    val roomCode: String,
+    val modeId: String = "tiki_taka",
+    val status: String = "waiting", // "waiting" | "playing" | "finished"
+    val isPublic: Boolean = false,
+    val hostUid: String = "",
+    val hostName: String = "",
+    val hostInitials: String = "",
+    val guestUid: String = "",
+    val guestName: String = "",
+    val guestInitials: String = "",
+    val rowHeaders: List<GridCriterion> = emptyList(),
+    val colHeaders: List<GridCriterion> = emptyList(),
+    val cells: List<TikiTakaCell> = List(9) { TikiTakaCell() },
+    val currentTurn: String = "X", // "X" or "O"
+    val turnStartedAt: Long = 0L,
+    val winner: String = "",       // "", "X", "O", or "DRAW"
+    val winReason: String = "",
+    val lastEvent: String = ""
+) {
+    fun markFor(uid: String): String = when (uid) {
+        hostUid -> "X"
+        guestUid -> "O"
+        else -> ""
+    }
+
+    val isFull: Boolean
+        get() = hostUid.isNotBlank() && guestUid.isNotBlank()
+}
+
+data class GameInvite(
+    val id: String,
+    val fromUid: String,
+    val fromName: String,
+    val toUid: String,
+    val roomCode: String,
+    val modeId: String,
+    val modeTitle: String,
+    val status: String = "pending"
+)

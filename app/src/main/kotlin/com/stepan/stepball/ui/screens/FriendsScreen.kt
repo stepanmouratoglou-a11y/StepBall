@@ -105,6 +105,7 @@ fun FriendsScreen(
     userEmail: String? = null,
     isSignedIn: Boolean = false,
     onHomeClick: () -> Unit = {},
+    onOnlineClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
     onAcceptRequest: (FriendRequest) -> Unit = {},
     onDeclineRequest: (FriendRequest) -> Unit = {},
@@ -532,8 +533,9 @@ fun FriendsScreen(
         }
 
         BottomBar(
-            selectedTab = 1,
+            selectedTab = 2,
             onHomeClick = onHomeClick,
+            onOnlineClick = onOnlineClick,
             onFriendsClick = {},
             onAccountClick = onAccountClick,
             modifier = Modifier.align(Alignment.BottomCenter)

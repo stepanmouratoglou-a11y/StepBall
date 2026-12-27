@@ -29,6 +29,7 @@ data class UserStats(
     val xpForNextLevel: Int = 300,
     val streakDays: Int = 0,
     val bestStreak: Int = 0,
+    val lastPlayedDate: String = "",
     val completedDaysInCycle: Int = 0,
     val gamesPlayed: Int = 0,
     val accuracyPercent: Int = 0,
