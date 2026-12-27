@@ -1,6 +1,7 @@
 package com.stepan.stepball.data
 
 import com.stepan.stepball.model.PlayerQuestion
+import kotlin.random.Random
 
 private data class PlayerQuestionEntry(
     val id: String,
@@ -11,6 +12,13 @@ private data class PlayerQuestionEntry(
     val age: String,
     val correctPlayer: String
 )
+
+private fun PlayerQuestionEntry.statSignature(): Triple<String, String, String> =
+    Triple(
+        nationality.trim().lowercase(),
+        position.trim().lowercase(),
+        league.trim().lowercase()
+    )
 
 private val playerQuestionEntries: List<PlayerQuestionEntry> = listOf(
     PlayerQuestionEntry(
@@ -583,9 +591,33 @@ private val playerQuestionEntries: List<PlayerQuestionEntry> = listOf(
 )
 
 /**
- * Builds all player questions with 3 freshly randomized distractors from [famousPlayerPool].
+ * Picks 3 distractors from [playerQuestionEntries] whose (nationality, position, league)
+ * stats do not collide with [entry] or with each other, ensuring only one option is correct.
  */
-fun generatePlayerQuestions(): List<PlayerQuestion> =
+private fun buildUniquePlayerOptions(
+    entry: PlayerQuestionEntry,
+    random: Random
+): List<String> {
+    val usedSignatures = mutableSetOf(entry.statSignature())
+    val distractors = mutableListOf<String>()
+
+    for (candidate in playerQuestionEntries.shuffled(random)) {
+        if (distractors.size == 3) break
+        if (candidate.correctPlayer.equals(entry.correctPlayer, ignoreCase = true)) continue
+        val signature = candidate.statSignature()
+        if (usedSignatures.add(signature)) {
+            distractors.add(candidate.correctPlayer)
+        }
+    }
+
+    return (distractors + entry.correctPlayer).shuffled(random)
+}
+
+/**
+ * Builds all player questions with 3 randomized distractors that do not share
+ * the same (nationality, position, league) stats as the correct player.
+ */
+fun generatePlayerQuestions(random: Random = Random(System.nanoTime())): List<PlayerQuestion> =
     playerQuestionEntries.map { entry ->
         PlayerQuestion(
             id = entry.id,
@@ -595,9 +627,35 @@ fun generatePlayerQuestions(): List<PlayerQuestion> =
             trophies = entry.trophies,
             age = entry.age,
             correctPlayer = entry.correctPlayer,
-            options = buildPlayerOptions(entry.correctPlayer)
+            options = buildUniquePlayerOptions(entry, random)
         )
     }
+
+/**
+ * Builds a fresh randomized quiz round of up to [count] player questions where neither
+ * questions in the same round nor options in the same question share identical
+ * (nationality, position, league) stats.
+ */
+fun generatePlayerRound(
+    count: Int = 10,
+    random: Random = Random(System.nanoTime())
+): List<PlayerQuestion> =
+    playerQuestionEntries
+        .shuffled(random)
+        .distinctBy { it.statSignature() }
+        .take(count)
+        .map { entry ->
+            PlayerQuestion(
+                id = entry.id,
+                nationality = entry.nationality,
+                position = entry.position,
+                league = entry.league,
+                trophies = entry.trophies,
+                age = entry.age,
+                correctPlayer = entry.correctPlayer,
+                options = buildUniquePlayerOptions(entry, random)
+            )
+        }
 
 /**
  * Returns the player questions with freshly randomized options on every access.

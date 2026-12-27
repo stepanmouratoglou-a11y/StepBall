@@ -3,6 +3,7 @@ package com.stepan.stepball.data
 import androidx.annotation.DrawableRes
 import com.stepan.stepball.R
 import com.stepan.stepball.model.LogoQuestion
+import kotlin.random.Random
 
 private data class LogoQuestionEntry(
     val id: String,
@@ -256,27 +257,47 @@ private val extraDistractorClubs: List<String> = listOf(
 val clubPool: List<String> =
     (logoQuestionEntries.map { it.correctClub } + extraDistractorClubs).distinct()
 
-private fun buildOptions(correctClub: String): List<String> {
+private fun buildOptions(correctClub: String, random: Random = Random.Default): List<String> {
     val distractors = clubPool
         .filter { it != correctClub }
-        .shuffled()
+        .shuffled(random)
         .take(3)
-    return (distractors + correctClub).shuffled()
+    return (distractors + correctClub).shuffled(random)
 }
 
 /**
  * Builds all 150 logo questions with freshly randomized options from [clubPool].
  */
-fun generateLogoQuestions(): List<LogoQuestion> =
+fun generateLogoQuestions(random: Random = Random(System.nanoTime())): List<LogoQuestion> =
     logoQuestionEntries.map { entry ->
         LogoQuestion(
             id = entry.id,
             logoRes = entry.logoRes,
             correctClub = entry.correctClub,
-            options = buildOptions(entry.correctClub),
+            options = buildOptions(entry.correctClub, random),
             league = entry.league
         )
     }
+
+/**
+ * Builds a fresh randomized quiz round of up to [count] logo questions.
+ */
+fun generateLogoRound(
+    count: Int = 10,
+    random: Random = Random(System.nanoTime())
+): List<LogoQuestion> =
+    logoQuestionEntries
+        .shuffled(random)
+        .take(count)
+        .map { entry ->
+            LogoQuestion(
+                id = entry.id,
+                logoRes = entry.logoRes,
+                correctClub = entry.correctClub,
+                options = buildOptions(entry.correctClub, random),
+                league = entry.league
+            )
+        }
 
 /**
  * Returns the 150 logo questions with freshly randomized options on every access.

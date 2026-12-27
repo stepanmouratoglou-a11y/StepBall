@@ -2,6 +2,7 @@ package com.stepan.stepball.data
 
 import com.stepan.stepball.model.CareerPathQuestion
 import com.stepan.stepball.model.CareerStop
+import kotlin.random.Random
 
 private data class CareerPathQuestionEntry(
     val id: String,
@@ -705,15 +706,36 @@ private val careerPathQuestionEntries: List<CareerPathQuestionEntry> = listOf(
 /**
  * Builds all career path questions with 3 freshly randomized distractors from [famousPlayerPool].
  */
-fun generateCareerPathQuestions(): List<CareerPathQuestion> =
+fun generateCareerPathQuestions(
+    random: Random = Random(System.nanoTime())
+): List<CareerPathQuestion> =
     careerPathQuestionEntries.map { entry ->
         CareerPathQuestion(
             id = entry.id,
             stops = entry.stops,
             correctPlayer = entry.correctPlayer,
-            options = buildPlayerOptions(entry.correctPlayer)
+            options = buildPlayerOptions(entry.correctPlayer, random)
         )
     }
+
+/**
+ * Builds a fresh randomized quiz round of up to [count] career path questions.
+ */
+fun generateCareerPathRound(
+    count: Int = 10,
+    random: Random = Random(System.nanoTime())
+): List<CareerPathQuestion> =
+    careerPathQuestionEntries
+        .shuffled(random)
+        .take(count)
+        .map { entry ->
+            CareerPathQuestion(
+                id = entry.id,
+                stops = entry.stops,
+                correctPlayer = entry.correctPlayer,
+                options = buildPlayerOptions(entry.correctPlayer, random)
+            )
+        }
 
 /**
  * Returns the career path questions with freshly randomized options on every access.

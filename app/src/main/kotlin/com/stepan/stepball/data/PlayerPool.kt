@@ -1,5 +1,7 @@
 package com.stepan.stepball.data
 
+import kotlin.random.Random
+
 /**
  * Pool of 200 world-famous footballers used to generate random distractor options
  * for both Player questions and Career Path questions.
@@ -211,10 +213,13 @@ val famousPlayerPool: List<String> = listOf(
  * Picks 3 random distinct players from [famousPlayerPool] (excluding [correctPlayer]),
  * adds [correctPlayer], and shuffles all 4 options.
  */
-fun buildPlayerOptions(correctPlayer: String): List<String> {
+fun buildPlayerOptions(
+    correctPlayer: String,
+    random: Random = Random.Default
+): List<String> {
     val distractors = famousPlayerPool
         .filter { !it.equals(correctPlayer, ignoreCase = true) }
-        .shuffled()
+        .shuffled(random)
         .take(3)
-    return (distractors + correctPlayer).shuffled()
+    return (distractors + correctPlayer).shuffled(random)
 }

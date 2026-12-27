@@ -3,6 +3,7 @@ package com.stepan.stepball.data
 import com.stepan.stepball.model.JerseyPattern
 import com.stepan.stepball.model.JerseyStyle
 import com.stepan.stepball.model.ShirtNumberQuestion
+import kotlin.random.Random
 
 private data class ShirtNumberEntry(
     val id: String,
@@ -150,26 +151,31 @@ private val commonSquadNumbers: List<Int> = listOf(
     32, 37, 39, 41, 47, 66, 77, 80, 87, 99
 )
 
-private fun buildNumberOptions(entry: ShirtNumberEntry): List<Int> {
+private fun buildNumberOptions(
+    entry: ShirtNumberEntry,
+    random: Random = Random.Default
+): List<Int> {
     val preferred = entry.plausibleDistractors
         .filter { it != entry.correctNumber }
         .distinct()
     val distractors = if (preferred.size >= 3) {
-        preferred.shuffled().take(3)
+        preferred.shuffled(random).take(3)
     } else {
         val fallback = commonSquadNumbers
             .filter { it != entry.correctNumber && it !in preferred }
-            .shuffled()
+            .shuffled(random)
             .take(3 - preferred.size)
         preferred + fallback
     }
-    return (distractors + entry.correctNumber).shuffled()
+    return (distractors + entry.correctNumber).shuffled(random)
 }
 
 /**
  * Builds all 60 shirt number questions with freshly shuffled options.
  */
-fun generateShirtNumberQuestions(): List<ShirtNumberQuestion> =
+fun generateShirtNumberQuestions(
+    random: Random = Random(System.nanoTime())
+): List<ShirtNumberQuestion> =
     shirtNumberEntries.map { entry ->
         ShirtNumberQuestion(
             id = entry.id,
@@ -178,10 +184,33 @@ fun generateShirtNumberQuestions(): List<ShirtNumberQuestion> =
             club = entry.club,
             season = entry.season,
             correctNumber = entry.correctNumber,
-            options = buildNumberOptions(entry),
+            options = buildNumberOptions(entry, random),
             jerseyStyle = entry.jerseyStyle
         )
     }
+
+/**
+ * Builds a fresh randomized quiz round of up to [count] shirt number questions.
+ */
+fun generateShirtNumberRound(
+    count: Int = 10,
+    random: Random = Random(System.nanoTime())
+): List<ShirtNumberQuestion> =
+    shirtNumberEntries
+        .shuffled(random)
+        .take(count)
+        .map { entry ->
+            ShirtNumberQuestion(
+                id = entry.id,
+                playerShortName = entry.playerShortName,
+                jerseyNameplate = entry.jerseyNameplate,
+                club = entry.club,
+                season = entry.season,
+                correctNumber = entry.correctNumber,
+                options = buildNumberOptions(entry, random),
+                jerseyStyle = entry.jerseyStyle
+            )
+        }
 
 /**
  * Returns the 60 shirt number questions with freshly randomized options on every access.

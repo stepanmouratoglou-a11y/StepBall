@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
                 var showLoadingScreen by rememberSaveable { mutableStateOf(true) }
                 var selectedTab by remember { mutableIntStateOf(0) }
                 var activeMode by remember { mutableStateOf<GameMode?>(null) }
+                var quizSessionId by remember { mutableIntStateOf(0) }
                 var isEditingProfile by remember { mutableStateOf(false) }
                 val userStats by statsRepository.userStatsFlow.collectAsState(initial = UserStats())
 
@@ -60,100 +62,109 @@ class MainActivity : ComponentActivity() {
                     )
                 } else {
                     val mode = activeMode
-                    when (mode?.id) {
-                        "logo" -> GuessTheLogoScreen(
-                            difficultyLabel = mode.difficultyLevel,
-                            xpReward = mode.xpReward,
-                            onFinish = { correct, total, xpEarned ->
-                                scope.launch {
-                                    statsRepository.recordGameResult(
-                                        modeId = "logo",
-                                        correctAnswers = correct,
-                                        totalQuestions = total,
-                                        xpEarned = xpEarned
-                                    )
-                                }
-                                activeMode = null
-                            },
-                            onCloseClick = { activeMode = null }
-                        )
-                        "career" -> CareerPathScreen(
-                            difficultyLabel = mode.difficultyLevel,
-                            xpReward = mode.xpReward,
-                            onFinish = { correct, total, xpEarned ->
-                                scope.launch {
-                                    statsRepository.recordGameResult(
-                                        modeId = "career",
-                                        correctAnswers = correct,
-                                        totalQuestions = total,
-                                        xpEarned = xpEarned
-                                    )
-                                }
-                                activeMode = null
-                            },
-                            onCloseClick = { activeMode = null }
-                        )
-                        "stadium" -> GuessTheStadiumScreen(
-                            difficultyLabel = mode.difficultyLevel,
-                            xpReward = mode.xpReward,
-                            onFinish = { correct, total, xpEarned ->
-                                scope.launch {
-                                    statsRepository.recordGameResult(
-                                        modeId = "stadium",
-                                        correctAnswers = correct,
-                                        totalQuestions = total,
-                                        xpEarned = xpEarned
-                                    )
-                                }
-                                activeMode = null
-                            },
-                            onCloseClick = { activeMode = null }
-                        )
-                        "player" -> GuessThePlayerScreen(
-                            difficultyLabel = mode.difficultyLevel,
-                            xpReward = mode.xpReward,
-                            onFinish = { correct, total, xpEarned ->
-                                scope.launch {
-                                    statsRepository.recordGameResult(
-                                        modeId = "player",
-                                        correctAnswers = correct,
-                                        totalQuestions = total,
-                                        xpEarned = xpEarned
-                                    )
-                                }
-                                activeMode = null
-                            },
-                            onCloseClick = { activeMode = null }
-                        )
-                        "number" -> GuessTheNumberScreen(
-                            difficultyLabel = mode.difficultyLevel,
-                            xpReward = mode.xpReward,
-                            onFinish = { correct, total, xpEarned ->
-                                scope.launch {
-                                    statsRepository.recordGameResult(
-                                        modeId = "number",
-                                        correctAnswers = correct,
-                                        totalQuestions = total,
-                                        xpEarned = xpEarned
-                                    )
-                                }
-                                activeMode = null
-                            },
-                            onCloseClick = { activeMode = null }
-                        )
-                        else -> {
-                            when (selectedTab) {
-                                0 -> HomeScreen(
-                                    userStats = userStats,
-                                    onAccountClick = { selectedTab = 1 },
-                                    onModeClick = { selectedMode -> activeMode = selectedMode }
+                    if (mode != null) {
+                        key(quizSessionId) {
+                            when (mode.id) {
+                                "logo" -> GuessTheLogoScreen(
+                                    difficultyLabel = mode.difficultyLevel,
+                                    xpReward = mode.xpReward,
+                                    onFinish = { correct, total, xpEarned ->
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "logo",
+                                                correctAnswers = correct,
+                                                totalQuestions = total,
+                                                xpEarned = xpEarned
+                                            )
+                                        }
+                                        activeMode = null
+                                    },
+                                    onCloseClick = { activeMode = null }
                                 )
-                                1 -> ProfileScreen(
-                                    userStats = userStats,
-                                    onHomeClick = { selectedTab = 0 },
-                                    onEditProfileClick = { isEditingProfile = true }
+                                "career" -> CareerPathScreen(
+                                    difficultyLabel = mode.difficultyLevel,
+                                    xpReward = mode.xpReward,
+                                    onFinish = { correct, total, xpEarned ->
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "career",
+                                                correctAnswers = correct,
+                                                totalQuestions = total,
+                                                xpEarned = xpEarned
+                                            )
+                                        }
+                                        activeMode = null
+                                    },
+                                    onCloseClick = { activeMode = null }
                                 )
+                                "stadium" -> GuessTheStadiumScreen(
+                                    difficultyLabel = mode.difficultyLevel,
+                                    xpReward = mode.xpReward,
+                                    onFinish = { correct, total, xpEarned ->
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "stadium",
+                                                correctAnswers = correct,
+                                                totalQuestions = total,
+                                                xpEarned = xpEarned
+                                            )
+                                        }
+                                        activeMode = null
+                                    },
+                                    onCloseClick = { activeMode = null }
+                                )
+                                "player" -> GuessThePlayerScreen(
+                                    difficultyLabel = mode.difficultyLevel,
+                                    xpReward = mode.xpReward,
+                                    onFinish = { correct, total, xpEarned ->
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "player",
+                                                correctAnswers = correct,
+                                                totalQuestions = total,
+                                                xpEarned = xpEarned
+                                            )
+                                        }
+                                        activeMode = null
+                                    },
+                                    onCloseClick = { activeMode = null }
+                                )
+                                "number" -> GuessTheNumberScreen(
+                                    difficultyLabel = mode.difficultyLevel,
+                                    xpReward = mode.xpReward,
+                                    onFinish = { correct, total, xpEarned ->
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "number",
+                                                correctAnswers = correct,
+                                                totalQuestions = total,
+                                                xpEarned = xpEarned
+                                            )
+                                        }
+                                        activeMode = null
+                                    },
+                                    onCloseClick = { activeMode = null }
+                                )
+                                else -> {
+                                    activeMode = null
+                                }
                             }
+                        }
+                    } else {
+                        when (selectedTab) {
+                            0 -> HomeScreen(
+                                userStats = userStats,
+                                onAccountClick = { selectedTab = 1 },
+                                onModeClick = { selectedMode ->
+                                    quizSessionId += 1
+                                    activeMode = selectedMode
+                                }
+                            )
+                            1 -> ProfileScreen(
+                                userStats = userStats,
+                                onHomeClick = { selectedTab = 0 },
+                                onEditProfileClick = { isEditingProfile = true }
+                            )
                         }
                     }
                 }

@@ -54,7 +54,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.stepan.stepball.data.playerQuestions
+import com.stepan.stepball.data.generatePlayerRound
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.OnSurface
@@ -78,7 +78,7 @@ fun GuessThePlayerScreen(
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val roundQuestions = remember { playerQuestions.shuffled().take(10) }
+    val roundQuestions = remember { generatePlayerRound(count = 10) }
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
@@ -124,13 +124,6 @@ fun GuessThePlayerScreen(
             timeLeft -= 1
         }
         advanceOrFinish()
-    }
-
-    LaunchedEffect(selectedOption) {
-        if (selectedOption != null) {
-            delay(900L)
-            advanceOrFinish()
-        }
     }
 
     Column(
@@ -506,9 +499,7 @@ fun GuessThePlayerScreen(
             }
 
             Button(
-                onClick = {
-                    if (selectedOption == null) advanceOrFinish()
-                },
+                onClick = { advanceOrFinish() },
                 shape = FullRoundedShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Primary,
@@ -519,7 +510,7 @@ fun GuessThePlayerScreen(
                     .height(52.dp)
             ) {
                 Text(
-                    text = "Skip Question",
+                    text = if (selectedOption != null) "Next" else "Skip Question",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )

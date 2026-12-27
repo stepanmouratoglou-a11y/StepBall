@@ -49,7 +49,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.stepan.stepball.data.logoQuestions
+import com.stepan.stepball.data.generateLogoRound
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.OnSurface
@@ -73,7 +73,7 @@ fun GuessTheLogoScreen(
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val roundQuestions = remember { logoQuestions.shuffled().take(10) }
+    val roundQuestions = remember { generateLogoRound(count = 10) }
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
@@ -105,14 +105,6 @@ fun GuessTheLogoScreen(
         }
         // Time ran out -> move to next question
         advanceOrFinish()
-    }
-
-    // Short pause after selecting an answer so the user sees green/red feedback
-    LaunchedEffect(selectedOption) {
-        if (selectedOption != null) {
-            delay(900L)
-            advanceOrFinish()
-        }
     }
 
     Column(
@@ -404,9 +396,7 @@ fun GuessTheLogoScreen(
             }
 
             Button(
-                onClick = {
-                    if (selectedOption == null) advanceOrFinish()
-                },
+                onClick = { advanceOrFinish() },
                 shape = FullRoundedShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Primary,
@@ -417,7 +407,7 @@ fun GuessTheLogoScreen(
                     .height(52.dp)
             ) {
                 Text(
-                    text = "Skip Question",
+                    text = if (selectedOption != null) "Next" else "Skip Question",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )

@@ -1,6 +1,7 @@
 package com.stepan.stepball.data
 
 import StadiumQuestion
+import kotlin.random.Random
 
 private data class StadiumQuestionEntry(
     val id: String,
@@ -522,7 +523,9 @@ private val stadiumQuestionEntries: List<StadiumQuestionEntry> = listOf(
 /**
  * Builds all stadium questions with 3 freshly randomized distractors from [famousStadiumPool].
  */
-fun generateStadiumQuestions(): List<StadiumQuestion> =
+fun generateStadiumQuestions(
+    random: Random = Random(System.nanoTime())
+): List<StadiumQuestion> =
     stadiumQuestionEntries.map { entry ->
         StadiumQuestion(
             id = entry.id,
@@ -531,9 +534,31 @@ fun generateStadiumQuestions(): List<StadiumQuestion> =
             opened = entry.opened,
             nickname = entry.nickname,
             correctStadium = entry.correctStadium,
-            options = buildStadiumOptions(entry.correctStadium)
+            options = buildStadiumOptions(entry.correctStadium, random)
         )
     }
+
+/**
+ * Builds a fresh randomized quiz round of up to [count] stadium questions.
+ */
+fun generateStadiumRound(
+    count: Int = 10,
+    random: Random = Random(System.nanoTime())
+): List<StadiumQuestion> =
+    stadiumQuestionEntries
+        .shuffled(random)
+        .take(count)
+        .map { entry ->
+            StadiumQuestion(
+                id = entry.id,
+                league = entry.league,
+                capacity = entry.capacity,
+                opened = entry.opened,
+                nickname = entry.nickname,
+                correctStadium = entry.correctStadium,
+                options = buildStadiumOptions(entry.correctStadium, random)
+            )
+        }
 
 /**
  * Returns the stadium questions with freshly randomized options on every access.

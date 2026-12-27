@@ -59,7 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.stepan.stepball.data.shirtNumberQuestions
+import com.stepan.stepball.data.generateShirtNumberRound
 import com.stepan.stepball.model.JerseyPattern
 import com.stepan.stepball.model.JerseyStyle
 import com.stepan.stepball.ui.theme.AppSpacing
@@ -99,7 +99,7 @@ fun GuessTheNumberScreen(
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val roundQuestions = remember { shirtNumberQuestions.shuffled().take(10) }
+    val roundQuestions = remember { generateShirtNumberRound(count = 10) }
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
@@ -133,13 +133,6 @@ fun GuessTheNumberScreen(
             timeLeft -= 1
         }
         advanceOrFinish()
-    }
-
-    LaunchedEffect(selectedOption) {
-        if (selectedOption != null) {
-            delay(1100L)
-            advanceOrFinish()
-        }
     }
 
     Column(
@@ -500,7 +493,7 @@ fun GuessTheNumberScreen(
                     .height(52.dp)
             ) {
                 Text(
-                    text = if (revealAnswer) "Next Question" else "Skip Question",
+                    text = if (revealAnswer) "Next" else "Skip Question",
                     style = MaterialTheme.typography.labelLarge
                 )
             }

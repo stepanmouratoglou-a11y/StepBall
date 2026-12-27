@@ -1,5 +1,7 @@
 package com.stepan.stepball.data
 
+import kotlin.random.Random
+
 /**
  * Pool of 200 famous football stadiums used to generate random distractor options
  * for Stadium questions.
@@ -211,10 +213,13 @@ val famousStadiumPool: List<String> = listOf(
  * Picks 3 random distinct stadiums from [famousStadiumPool] (excluding [correctStadium]),
  * adds [correctStadium], and shuffles all 4 options.
  */
-fun buildStadiumOptions(correctStadium: String): List<String> {
+fun buildStadiumOptions(
+    correctStadium: String,
+    random: Random = Random.Default
+): List<String> {
     val distractors = famousStadiumPool
         .filter { !it.equals(correctStadium, ignoreCase = true) }
-        .shuffled()
+        .shuffled(random)
         .take(3)
-    return (distractors + correctStadium).shuffled()
+    return (distractors + correctStadium).shuffled(random)
 }

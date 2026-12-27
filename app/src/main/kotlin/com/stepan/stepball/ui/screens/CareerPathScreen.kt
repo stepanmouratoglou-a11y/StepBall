@@ -48,7 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.stepan.stepball.data.careerPathQuestions
+import com.stepan.stepball.data.generateCareerPathRound
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.OnSurface
@@ -72,7 +72,7 @@ fun CareerPathScreen(
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val roundQuestions = remember { careerPathQuestions.shuffled().take(10) }
+    val roundQuestions = remember { generateCareerPathRound(count = 10) }
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
@@ -105,13 +105,6 @@ fun CareerPathScreen(
             timeLeft -= 1
         }
         advanceOrFinish()
-    }
-
-    LaunchedEffect(selectedOption) {
-        if (selectedOption != null) {
-            delay(900L)
-            advanceOrFinish()
-        }
     }
 
     Column(
@@ -457,9 +450,7 @@ fun CareerPathScreen(
             }
 
             Button(
-                onClick = {
-                    if (selectedOption == null) advanceOrFinish()
-                },
+                onClick = { advanceOrFinish() },
                 shape = FullRoundedShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Primary,
@@ -470,7 +461,7 @@ fun CareerPathScreen(
                     .height(52.dp)
             ) {
                 Text(
-                    text = "Skip Question",
+                    text = if (selectedOption != null) "Next" else "Skip Question",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
