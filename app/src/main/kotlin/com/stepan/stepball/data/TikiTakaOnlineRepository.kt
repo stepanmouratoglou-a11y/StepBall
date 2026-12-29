@@ -485,6 +485,36 @@ class TikiTakaOnlineRepository(
         }
     }
 
+    /**
+     * Retracts (cancels) all pending game invites sent by [fromUid] for [roomCode]
+     * when the room creator leaves and destroys the room.
+     */
+    suspend fun retractInvitesForRoom(roomCode: String, fromUid: String) {
+        runCatching {
+            val normalizedCode = normalizeRoomCode(roomCode)
+            if (normalizedCode.isBlank() || fromUid.isBlank()) return
+            val snapshot = invitesCollection
+                .whereEqualTo("fromUid", fromUid)
+                .whereEqualTo("status", "pending")
+                .get()
+                .awaitOnline()
+
+            snapshot.documents.forEach { doc ->
+                val docCode = normalizeRoomCode(doc.getString("roomCode").orEmpty())
+                if (docCode == normalizedCode) {
+                    invitesCollection.document(doc.id)
+                        .update("status", "cancelled")
+                        .awaitOnline()
+                }
+            }
+            synchronized(inviteSendLock) {
+                recentSentInvites.keys.removeAll { it.endsWith("_$normalizedCode") }
+            }
+        }.onFailure { e ->
+            Log.w(TAG, "Failed to retract invites for room $roomCode", e)
+        }
+    }
+
     private suspend fun generateUniqueRoomCode(): String =
         RoomCodeGenerator.generateUniqueCode(roomsCollection)
 

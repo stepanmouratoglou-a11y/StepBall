@@ -216,12 +216,7 @@ fun FindTheImposterScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .clickable {
-                            scope.launch {
-                                repository.leaveRoom(room.roomCode, currentUid)
-                                onLeaveRoom()
-                            }
-                        },
+                        .clickable(onClick = onLeaveRoom),
                     shape = CircleShape,
                     color = SurfaceContainerLowest,
                     border = BorderStroke(1.dp, OutlineVariant)

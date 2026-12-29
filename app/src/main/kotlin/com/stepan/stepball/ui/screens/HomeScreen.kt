@@ -35,6 +35,7 @@ import com.stepan.stepball.model.offlineGameModes
 import com.stepan.stepball.ui.components.BottomBar
 import com.stepan.stepball.ui.components.DailyChallengeBentoRow
 import com.stepan.stepball.ui.components.GameModeCard
+import com.stepan.stepball.ui.components.StadiumSpotlightOverlay
 import com.stepan.stepball.ui.components.StreakBadge
 import com.stepan.stepball.ui.components.XpBar
 import com.stepan.stepball.ui.theme.AppSpacing
@@ -71,6 +72,9 @@ fun HomeScreen(
         .fillMaxSize()
         .background(Background)
     ) {
+        StadiumSpotlightOverlay(
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
         Scaffold(
             containerColor = Color.Transparent

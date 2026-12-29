@@ -2,6 +2,7 @@ package com.stepan.stepball.ui.screens
 
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,9 +30,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,11 +96,84 @@ fun EditProfileScreen(
     var pendingProfilePhotoUri by remember(initialProfile) { mutableStateOf<Uri?>(null) }
     var pendingBannerImageUri by remember(initialProfile) { mutableStateOf<Uri?>(null) }
     var isSaving by remember { mutableStateOf(false) }
+    var showExitConfirmDialog by remember { mutableStateOf(false) }
     var showOnLeaderboard by remember(initialProfile) { mutableStateOf(initialProfile.showOnLeaderboard) }
     var publicProfile by remember(initialProfile) { mutableStateOf(initialProfile.publicProfile) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    fun saveProfileChanges() {
+        if (isSaving) return
+        val pendingAvatar = pendingProfilePhotoUri
+        val pendingBanner = pendingBannerImageUri
+        isSaving = true
+        scope.launch {
+            val savedAvatarPath = if (pendingAvatar != null) {
+                val result = ProfileImageStorage.saveProfilePhoto(
+                    context = context,
+                    sourceUri = pendingAvatar,
+                    previousPath = initialProfile.profilePhotoPath
+                )
+                if (result == null) {
+                    Toast.makeText(
+                        context,
+                        "Could not save profile photo",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    profilePhotoPath
+                } else {
+                    result
+                }
+            } else {
+                profilePhotoPath
+            }
+
+            val savedBannerPath = if (pendingBanner != null) {
+                val result = ProfileImageStorage.saveBannerImage(
+                    context = context,
+                    sourceUri = pendingBanner,
+                    previousPath = initialProfile.bannerImagePath
+                )
+                if (result == null) {
+                    Toast.makeText(
+                        context,
+                        "Could not save banner image",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    bannerImagePath
+                } else {
+                    result
+                }
+            } else {
+                if (bannerImagePath == null && initialProfile.bannerImagePath != null) {
+                    ProfileImageStorage.deleteIfManaged(context, initialProfile.bannerImagePath)
+                }
+                bannerImagePath
+            }
+
+            isSaving = false
+            onSave(
+                UserProfile(
+                    displayName = displayName,
+                    initials = initials,
+                    username = username,
+                    playerTitle = playerTitle,
+                    favoriteClub = favoriteClub,
+                    bio = bio,
+                    bannerTheme = bannerTheme,
+                    profilePhotoPath = savedAvatarPath,
+                    bannerImagePath = savedBannerPath,
+                    showOnLeaderboard = showOnLeaderboard,
+                    publicProfile = publicProfile
+                )
+            )
+        }
+    }
+
+    BackHandler(enabled = !isSaving) {
+        showExitConfirmDialog = true
+    }
 
     val bannerPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -150,14 +226,14 @@ fun EditProfileScreen(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onCancel),
+                    .clickable(enabled = !isSaving) { showExitConfirmDialog = true },
                 shape = CircleShape,
                 color = SurfaceContainerLowest,
                 border = BorderStroke(1.dp, OutlineVariant)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
                         tint = OnSurface,
                         modifier = Modifier.size(18.dp)
@@ -525,7 +601,7 @@ fun EditProfileScreen(
                     .weight(1f)
                     .height(50.dp)
                     .clip(FullRoundedShape)
-                    .clickable(onClick = onCancel),
+                    .clickable(enabled = !isSaving) { showExitConfirmDialog = true },
                 shape = FullRoundedShape,
                 color = Color(0xFFF5ECEA)
             ) {
@@ -541,72 +617,7 @@ fun EditProfileScreen(
 
             Button(
                 enabled = !isSaving,
-                onClick = {
-                    val pendingAvatar = pendingProfilePhotoUri
-                    val pendingBanner = pendingBannerImageUri
-                    isSaving = true
-                    scope.launch {
-                        val savedAvatarPath = if (pendingAvatar != null) {
-                            val result = ProfileImageStorage.saveProfilePhoto(
-                                context = context,
-                                sourceUri = pendingAvatar,
-                                previousPath = initialProfile.profilePhotoPath
-                            )
-                            if (result == null) {
-                                Toast.makeText(
-                                    context,
-                                    "Could not save profile photo",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                profilePhotoPath
-                            } else {
-                                result
-                            }
-                        } else {
-                            profilePhotoPath
-                        }
-
-                        val savedBannerPath = if (pendingBanner != null) {
-                            val result = ProfileImageStorage.saveBannerImage(
-                                context = context,
-                                sourceUri = pendingBanner,
-                                previousPath = initialProfile.bannerImagePath
-                            )
-                            if (result == null) {
-                                Toast.makeText(
-                                    context,
-                                    "Could not save banner image",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                bannerImagePath
-                            } else {
-                                result
-                            }
-                        } else {
-                            if (bannerImagePath == null && initialProfile.bannerImagePath != null) {
-                                ProfileImageStorage.deleteIfManaged(context, initialProfile.bannerImagePath)
-                            }
-                            bannerImagePath
-                        }
-
-                        isSaving = false
-                        onSave(
-                            UserProfile(
-                                displayName = displayName,
-                                initials = initials,
-                                username = username,
-                                playerTitle = playerTitle,
-                                favoriteClub = favoriteClub,
-                                bio = bio,
-                                bannerTheme = bannerTheme,
-                                profilePhotoPath = savedAvatarPath,
-                                bannerImagePath = savedBannerPath,
-                                showOnLeaderboard = showOnLeaderboard,
-                                publicProfile = publicProfile
-                            )
-                        )
-                    }
-                },
+                onClick = { saveProfileChanges() },
                 shape = FullRoundedShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Primary,
@@ -623,6 +634,61 @@ fun EditProfileScreen(
                 )
             }
         }
+    }
+
+    if (showExitConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirmDialog = false },
+            containerColor = SurfaceContainerLowest,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Save changes?",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = OnSurface
+                )
+            },
+            text = {
+                Text(
+                    text = "Do you want to save your profile changes before leaving?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OnSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showExitConfirmDialog = false
+                        saveProfileChanges()
+                    },
+                    shape = FullRoundedShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Primary,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text(
+                        text = "Save",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showExitConfirmDialog = false
+                        onCancel()
+                    }
+                ) {
+                    Text(
+                        text = "Discard",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = OnSurfaceVariant
+                    )
+                }
+            }
+        )
     }
 }
 

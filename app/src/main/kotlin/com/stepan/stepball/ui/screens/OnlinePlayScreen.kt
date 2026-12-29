@@ -68,6 +68,8 @@ import com.stepan.stepball.model.onlineGameModes
 import com.stepan.stepball.ui.components.BottomBar
 import com.stepan.stepball.ui.components.OnlineModeSelectorBox
 import com.stepan.stepball.ui.components.PlayerAvatar
+import com.stepan.stepball.ui.components.PulsingRadarIndicator
+import com.stepan.stepball.ui.components.StadiumSpotlightOverlay
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Background
 import com.stepan.stepball.ui.theme.Error
@@ -133,6 +135,9 @@ fun OnlinePlayScreen(
             .fillMaxSize()
             .background(Background)
     ) {
+        StadiumSpotlightOverlay(
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         Scaffold(containerColor = Color.Transparent) { innerPadding ->
             LazyColumn(
                 modifier = Modifier
@@ -525,20 +530,10 @@ fun OnlinePlayScreen(
                                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(Primary95),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Radar,
-                                                contentDescription = null,
-                                                tint = Primary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
+                                        PulsingRadarIndicator(
+                                            color = Primary,
+                                            size = 44.dp
+                                        )
                                         Column {
                                             Text(
                                                 text = if (selectedMode.maxPlayers > 2) "Finding players..." else "Finding opponent...",

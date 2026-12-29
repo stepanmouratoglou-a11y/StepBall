@@ -57,8 +57,27 @@ import com.stepan.stepball.model.GameInvite
 import com.stepan.stepball.model.GameMode
 import com.stepan.stepball.model.H2HOutcome
 import com.stepan.stepball.model.OnlineRoomHeader
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.stepan.stepball.model.UserStats
 import com.stepan.stepball.model.onlineGameModes
+import com.stepan.stepball.ui.components.CelebrationConfettiOverlay
+import com.stepan.stepball.ui.theme.FullRoundedShape
+import com.stepan.stepball.ui.theme.OnSurface
+import com.stepan.stepball.ui.theme.OnSurfaceVariant
+import com.stepan.stepball.ui.theme.Primary
+import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 import com.stepan.stepball.ui.screens.AuthScreen
 import com.stepan.stepball.ui.screens.CareerPathScreen
 import com.stepan.stepball.ui.screens.EditProfileScreen
@@ -115,7 +134,9 @@ class MainActivity : ComponentActivity() {
                 var selectedTab by rememberSaveable { mutableIntStateOf(initialTab) }
                 val tabHistory = remember { mutableStateListOf<Int>() }
                 var activeMode by remember { mutableStateOf<GameMode?>(null) }
+                var showQuizExitDialog by remember { mutableStateOf(false) }
                 var activeOnlineRoom by remember { mutableStateOf<OnlineRoomHeader?>(null) }
+                var showRoomExitDialog by remember { mutableStateOf(false) }
                 var quizSessionId by remember { mutableIntStateOf(0) }
                 var isEditingProfile by remember { mutableStateOf(false) }
                 var viewingFriendProfile by remember { mutableStateOf<FriendEntry?>(null) }
@@ -150,6 +171,24 @@ class MainActivity : ComponentActivity() {
                     onDispose { removeOnNewIntentListener(listener) }
                 }
 
+                val currentUser by authRepository.authStateFlow.collectAsState(
+                    initial = authRepository.currentUser
+                )
+                val currentUid = currentUser?.uid
+
+                fun leaveActiveOnlineRoom(roomCode: String) {
+                    activeOnlineRoom = null
+                    val uid = currentUid ?: return
+                    scope.launch {
+                        val destroyed = privateRoomRepository.destroyRoomIfHost(roomCode, uid)
+                        if (destroyed) {
+                            onlineRepository.retractInvitesForRoom(roomCode, uid)
+                        } else {
+                            findImposterRepository.leaveRoom(roomCode, uid)
+                        }
+                    }
+                }
+
                 // Intercept OS Back button / gesture to return to previous screen instead of exiting app
                 val isInMainShell = !showLoadingScreen &&
                     (authRepository.currentUser != null || continuedAsGuest)
@@ -164,8 +203,8 @@ class MainActivity : ComponentActivity() {
 
                 BackHandler(enabled = canNavigateBack) {
                     when {
-                        activeOnlineRoom != null -> activeOnlineRoom = null
-                        activeMode != null -> activeMode = null
+                        activeOnlineRoom != null -> showRoomExitDialog = true
+                        activeMode != null -> showQuizExitDialog = true
                         isEditingProfile -> isEditingProfile = false
                         viewingFriendProfile != null -> viewingFriendProfile = null
                         tabHistory.isNotEmpty() -> {
@@ -174,11 +213,6 @@ class MainActivity : ComponentActivity() {
                         selectedTab != 0 -> selectedTab = 0
                     }
                 }
-
-                val currentUser by authRepository.authStateFlow.collectAsState(
-                    initial = authRepository.currentUser
-                )
-                val currentUid = currentUser?.uid
 
                 // Live online presence: marks user online while in foreground with 60s heartbeat,
                 // and offline immediately when backgrounded or signed out.
@@ -216,6 +250,33 @@ class MainActivity : ComponentActivity() {
                 val userStats by remember(currentUid) {
                     statsRepository.observeUserStats(currentUid)
                 }.collectAsState(initial = UserStats())
+
+                var confettiTrigger by remember { mutableIntStateOf(0) }
+                var lastObservedLevel by remember(currentUid) { mutableIntStateOf(0) }
+                LaunchedEffect(userStats.currentLevel) {
+                    if (lastObservedLevel in 1 until userStats.currentLevel) {
+                        confettiTrigger += 1
+                    }
+                    if (userStats.currentLevel > 0) {
+                        lastObservedLevel = userStats.currentLevel
+                    }
+                }
+
+                fun finishOfflineQuiz(modeId: String, correct: Int, total: Int, xpEarned: Int) {
+                    if (total > 0 && correct * 10 >= total * 7) {
+                        confettiTrigger += 1
+                    }
+                    scope.launch {
+                        statsRepository.recordGameResult(
+                            modeId = modeId,
+                            correctAnswers = correct,
+                            totalQuestions = total,
+                            xpEarned = xpEarned,
+                            uid = currentUid
+                        )
+                    }
+                    activeMode = null
+                }
 
                 val streakReminderSettings by streakReminderManager.settings.collectAsState()
 
@@ -274,10 +335,27 @@ class MainActivity : ComponentActivity() {
                 }.collectAsState(initial = emptyMap())
 
                 val activeRoomCode = activeOnlineRoom?.roomCode
-                val liveRoomHeader by remember(activeRoomCode) {
-                    if (activeRoomCode != null) privateRoomRepository.observeRoomHeader(activeRoomCode)
-                    else flowOf(null)
-                }.collectAsState(initial = activeOnlineRoom)
+                var liveRoomHeader by remember(activeRoomCode) { mutableStateOf(activeOnlineRoom) }
+
+                // Observe live room transitions; only auto-exit if a room that existed is deleted by the host
+                LaunchedEffect(activeRoomCode) {
+                    if (activeRoomCode == null) {
+                        liveRoomHeader = null
+                        showRoomExitDialog = false
+                        return@LaunchedEffect
+                    }
+                    var sawExistingRoom = false
+                    privateRoomRepository.observeRoomHeader(activeRoomCode).collect { header ->
+                        if (header != null) {
+                            sawExistingRoom = true
+                            liveRoomHeader = header
+                        } else if (sawExistingRoom) {
+                            liveRoomHeader = null
+                            showRoomExitDialog = false
+                            activeOnlineRoom = null
+                        }
+                    }
+                }
 
                 // Live 1-second ticker so incoming 3-minute room invites count down smoothly
                 // and expire/cleanup automatically the instant they reach 0:00.
@@ -326,6 +404,7 @@ class MainActivity : ComponentActivity() {
                     .ifBlank { userStats.initials }
                     .ifBlank { resolvedPlayerName().take(2).uppercase() }
 
+                Box(modifier = Modifier.fillMaxSize()) {
                 if (showLoadingScreen) {
                     LoadingScreen(
                         onFinished = { showLoadingScreen = false }
@@ -359,7 +438,7 @@ class MainActivity : ComponentActivity() {
                                         modeTitle = chosenMode?.title ?: "Private Room"
                                     )
                                 },
-                                onLeaveRoom = { activeOnlineRoom = null }
+                                onLeaveRoom = { showRoomExitDialog = true }
                             )
                         }
                         roomModeId == FindImposterRepository.MODE_ID -> {
@@ -405,7 +484,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onLeaveRoom = { activeOnlineRoom = null }
+                                onLeaveRoom = { showRoomExitDialog = true }
                             )
                         }
                         onlineGameModes.any { it.id == roomModeId && it.isQuizDuel } -> {
@@ -415,6 +494,9 @@ class MainActivity : ComponentActivity() {
                                 currentUserName = resolvedPlayerName(),
                                 repository = onlineQuizDuelRepository,
                                 onDuelFinished = { modeId, oppUid, oppName, oppInitials, won, draw, xpEarned, matchKey ->
+                                    if (won) {
+                                        confettiTrigger += 1
+                                    }
                                     scope.launch {
                                         statsRepository.recordGameResult(
                                             modeId = modeId,
@@ -439,7 +521,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 },
-                                onLeaveRoom = { activeOnlineRoom = null }
+                                onLeaveRoom = { showRoomExitDialog = true }
                             )
                         }
                         else -> {
@@ -476,7 +558,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 },
-                                onLeaveRoom = { activeOnlineRoom = null }
+                                onLeaveRoom = { showRoomExitDialog = true }
                             )
                         }
                     }
@@ -579,188 +661,89 @@ class MainActivity : ComponentActivity() {
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         onFinish = { correct, total, xpEarned ->
-                                            scope.launch {
-                                                statsRepository.recordGameResult(
-                                                    modeId = "logo",
-                                                    correctAnswers = correct,
-                                                    totalQuestions = total,
-                                                    xpEarned = xpEarned,
-                                                    uid = currentUid
-                                                )
-                                            }
-                                            activeMode = null
+                                            finishOfflineQuiz("logo", correct, total, xpEarned)
                                         },
-                                        onCloseClick = { activeMode = null }
+                                        onCloseClick = { showQuizExitDialog = true }
                                     )
                                     "career" -> CareerPathScreen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         onFinish = { correct, total, xpEarned ->
-                                            scope.launch {
-                                                statsRepository.recordGameResult(
-                                                    modeId = "career",
-                                                    correctAnswers = correct,
-                                                    totalQuestions = total,
-                                                    xpEarned = xpEarned,
-                                                    uid = currentUid
-                                                )
-                                            }
-                                            activeMode = null
+                                            finishOfflineQuiz("career", correct, total, xpEarned)
                                         },
-                                        onCloseClick = { activeMode = null }
+                                        onCloseClick = { showQuizExitDialog = true }
                                     )
                                     "stadium" -> GuessTheStadiumScreen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         onFinish = { correct, total, xpEarned ->
-                                            scope.launch {
-                                                statsRepository.recordGameResult(
-                                                    modeId = "stadium",
-                                                    correctAnswers = correct,
-                                                    totalQuestions = total,
-                                                    xpEarned = xpEarned,
-                                                    uid = currentUid
-                                                )
-                                            }
-                                            activeMode = null
+                                            finishOfflineQuiz("stadium", correct, total, xpEarned)
                                         },
-                                        onCloseClick = { activeMode = null }
+                                        onCloseClick = { showQuizExitDialog = true }
                                     )
                                     "player" -> GuessThePlayerScreen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         onFinish = { correct, total, xpEarned ->
-                                            scope.launch {
-                                                statsRepository.recordGameResult(
-                                                    modeId = "player",
-                                                    correctAnswers = correct,
-                                                    totalQuestions = total,
-                                                    xpEarned = xpEarned,
-                                                    uid = currentUid
-                                                )
-                                            }
-                                            activeMode = null
+                                            finishOfflineQuiz("player", correct, total, xpEarned)
                                         },
-                                        onCloseClick = { activeMode = null }
+                                        onCloseClick = { showQuizExitDialog = true }
                                     )
                                     "number" -> GuessTheNumberScreen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         onFinish = { correct, total, xpEarned ->
-                                            scope.launch {
-                                                statsRepository.recordGameResult(
-                                                    modeId = "number",
-                                                    correctAnswers = correct,
-                                                    totalQuestions = total,
-                                                    xpEarned = xpEarned,
-                                                    uid = currentUid
-                                                )
-                                            }
-                                            activeMode = null
+                                            finishOfflineQuiz("number", correct, total, xpEarned)
                                         },
-                                        onCloseClick = { activeMode = null }
+                                        onCloseClick = { showQuizExitDialog = true }
                                     )
                                     "missing_xi" -> MissingXiScreen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         onFinish = { correct, total, xpEarned ->
-                                            scope.launch {
-                                                statsRepository.recordGameResult(
-                                                    modeId = "missing_xi",
-                                                    correctAnswers = correct,
-                                                    totalQuestions = total,
-                                                    xpEarned = xpEarned,
-                                                    uid = currentUid
-                                                )
-                                            }
-                                            activeMode = null
+                                            finishOfflineQuiz("missing_xi", correct, total, xpEarned)
                                         },
-                                        onCloseClick = { activeMode = null }
+                                        onCloseClick = { showQuizExitDialog = true }
                                     )
                                     "transfer" -> GuessTheTransferScreen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         onFinish = { correct, total, xpEarned ->
-                                            scope.launch {
-                                                statsRepository.recordGameResult(
-                                                    modeId = "transfer",
-                                                    correctAnswers = correct,
-                                                    totalQuestions = total,
-                                                    xpEarned = xpEarned,
-                                                    uid = currentUid
-                                                )
-                                            }
-                                            activeMode = null
+                                            finishOfflineQuiz("transfer", correct, total, xpEarned)
                                         },
-                                        onCloseClick = { activeMode = null }
+                                        onCloseClick = { showQuizExitDialog = true }
                                     )
                                     "impostor" -> WhosTheImpostorScreen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         onFinish = { correct, total, xpEarned ->
-                                            scope.launch {
-                                                statsRepository.recordGameResult(
-                                                    modeId = "impostor",
-                                                    correctAnswers = correct,
-                                                    totalQuestions = total,
-                                                    xpEarned = xpEarned,
-                                                    uid = currentUid
-                                                )
-                                            }
-                                            activeMode = null
+                                            finishOfflineQuiz("impostor", correct, total, xpEarned)
                                         },
-                                        onCloseClick = { activeMode = null }
+                                        onCloseClick = { showQuizExitDialog = true }
                                     )
                                     "mixed" -> MixedQuizScreen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         onFinish = { correct, total, xpEarned ->
-                                            scope.launch {
-                                                statsRepository.recordGameResult(
-                                                    modeId = "mixed",
-                                                    correctAnswers = correct,
-                                                    totalQuestions = total,
-                                                    xpEarned = xpEarned,
-                                                    uid = currentUid
-                                                )
-                                            }
-                                            activeMode = null
+                                            finishOfflineQuiz("mixed", correct, total, xpEarned)
                                         },
-                                        onCloseClick = { activeMode = null }
+                                        onCloseClick = { showQuizExitDialog = true }
                                     )
                                     "top_5" -> Top5Screen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         onFinish = { correct, total, xpEarned ->
-                                            scope.launch {
-                                                statsRepository.recordGameResult(
-                                                    modeId = "top_5",
-                                                    correctAnswers = correct,
-                                                    totalQuestions = total,
-                                                    xpEarned = xpEarned,
-                                                    uid = currentUid
-                                                )
-                                            }
-                                            activeMode = null
+                                            finishOfflineQuiz("top_5", correct, total, xpEarned)
                                         },
-                                        onCloseClick = { activeMode = null }
+                                        onCloseClick = { showQuizExitDialog = true }
                                     )
                                     "score" -> GuessTheScoreScreen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         onFinish = { correct, total, xpEarned ->
-                                            scope.launch {
-                                                statsRepository.recordGameResult(
-                                                    modeId = "score",
-                                                    correctAnswers = correct,
-                                                    totalQuestions = total,
-                                                    xpEarned = xpEarned,
-                                                    uid = currentUid
-                                                )
-                                            }
-                                            activeMode = null
+                                            finishOfflineQuiz("score", correct, total, xpEarned)
                                         },
-                                        onCloseClick = { activeMode = null }
+                                        onCloseClick = { showQuizExitDialog = true }
                                     )
                                     else -> {
                                         activeMode = null
@@ -826,7 +809,8 @@ class MainActivity : ComponentActivity() {
                                     if (currentUid != null) {
                                         onlineRepository.cancelWaitingRoom(code, currentUid)
                                         findImposterRepository.leaveRoom(code, currentUid)
-                                        privateRoomRepository.leaveLobby(code, currentUid)
+                                        privateRoomRepository.destroyRoomIfHost(code, currentUid)
+                                        onlineRepository.retractInvitesForRoom(code, currentUid)
                                     }
                                 },
                                 onCreatePrivateRoom = {
@@ -1072,6 +1056,115 @@ class MainActivity : ComponentActivity() {
                             )
                             }
                         }
+                    }
+                }
+                    CelebrationConfettiOverlay(triggerKey = confettiTrigger)
+
+                    if (showRoomExitDialog && activeOnlineRoom != null) {
+                        AlertDialog(
+                            onDismissRequest = { showRoomExitDialog = false },
+                            containerColor = SurfaceContainerLowest,
+                            shape = RoundedCornerShape(24.dp),
+                            title = {
+                                Text(
+                                    text = "Leave room?",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OnSurface
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "Are you sure you want to leave? If you created this room, it will be closed and any pending friend invites will be cancelled.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = OnSurfaceVariant
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        val code = activeOnlineRoom?.roomCode
+                                        showRoomExitDialog = false
+                                        if (code != null) {
+                                            leaveActiveOnlineRoom(code)
+                                        }
+                                    },
+                                    shape = FullRoundedShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Primary,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Leave",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = { showRoomExitDialog = false }
+                                ) {
+                                    Text(
+                                        text = "Stay",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = OnSurfaceVariant
+                                    )
+                                }
+                            }
+                        )
+                    }
+
+                    if (showQuizExitDialog && activeMode != null) {
+                        AlertDialog(
+                            onDismissRequest = { showQuizExitDialog = false },
+                            containerColor = SurfaceContainerLowest,
+                            shape = RoundedCornerShape(24.dp),
+                            title = {
+                                Text(
+                                    text = "Leave ${activeMode?.title ?: "quiz"}?",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OnSurface
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "Are you sure you want to exit? Your progress in this match won't be saved.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = OnSurfaceVariant
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        showQuizExitDialog = false
+                                        activeMode = null
+                                    },
+                                    shape = FullRoundedShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Primary,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Exit",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = { showQuizExitDialog = false }
+                                ) {
+                                    Text(
+                                        text = "Stay",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = OnSurfaceVariant
+                                    )
+                                }
+                            }
+                        )
                     }
                 }
             }

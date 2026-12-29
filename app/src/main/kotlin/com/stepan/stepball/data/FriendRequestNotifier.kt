@@ -136,30 +136,57 @@ class FriendRequestNotifier(private val context: Context) {
         invites: List<GameInvite>,
         activeRoomCode: String? = null
     ) {
-        if (invites.isEmpty() || !hasNotificationPermission()) return
-
         val now = System.currentTimeMillis()
+        val activeNotifKey = "$KEY_ACTIVE_GAME_NOTIF_IDS_PREFIX$uid"
+        val previousActiveIds = prefs.getStringSet(activeNotifKey, emptySet()).orEmpty()
+        val normalizedActiveRoom = activeRoomCode?.let { RoomCodeGenerator.normalize(it) }
+
+        val validInvites = invites.filterNot { invite ->
+            val expired = invite.isExpired(now)
+            if (expired) {
+                cancelGameInviteNotification(invite)
+            }
+            expired
+        }
+        val currentActiveIds = validInvites
+            .filter { invite ->
+                val code = RoomCodeGenerator.normalize(invite.roomCode)
+                normalizedActiveRoom == null || normalizedActiveRoom != code
+            }
+            .map { notificationIdForInvite(it).toString() }
+            .toSet()
+
+        // Pull back / dismiss any previously posted invite notification that was retracted,
+        // expired, declined, or whose room was destroyed by the host.
+        previousActiveIds.forEach { oldIdStr ->
+            if (oldIdStr !in currentActiveIds) {
+                oldIdStr.toIntOrNull()?.let { oldId ->
+                    runCatching {
+                        NotificationManagerCompat.from(context).cancel(oldId)
+                    }
+                }
+            }
+        }
+        prefs.edit().putStringSet(activeNotifKey, currentActiveIds).apply()
+
+        if (validInvites.isEmpty() || !hasNotificationPermission()) return
+
         val idKey = "$KEY_GAME_INVITES_PREFIX$uid"
         val roomPairKey = "$KEY_GAME_INVITE_PAIRS_PREFIX$uid"
         val notifiedIds = prefs.getStringSet(idKey, emptySet())?.toMutableSet() ?: mutableSetOf()
         val notifiedPairs = prefs.getStringSet(roomPairKey, emptySet())?.toMutableSet() ?: mutableSetOf()
-        val normalizedActiveRoom = activeRoomCode?.let { RoomCodeGenerator.normalize(it) }
         var updated = false
 
-        invites.forEach { invite ->
-            if (invite.isExpired(now)) {
-                cancelGameInviteNotification(invite)
-                return@forEach
-            }
+        validInvites.forEach { invite ->
             val normalizedCode = RoomCodeGenerator.normalize(invite.roomCode)
             if (normalizedActiveRoom != null && normalizedActiveRoom == normalizedCode) {
                 return@forEach
             }
-            val pairToken = "${invite.fromUid}_${normalizedCode}_${invite.expiresAtMs / 1000L}"
-            if (invite.id !in notifiedIds && pairToken !in notifiedPairs) {
+            // Strictly 1 notification per roomCode
+            if (invite.id !in notifiedIds && normalizedCode !in notifiedPairs) {
                 postGameInviteNotification(invite, now)
                 notifiedIds.add(invite.id)
-                notifiedPairs.add(pairToken)
+                notifiedPairs.add(normalizedCode)
                 updated = true
             }
         }
@@ -179,8 +206,8 @@ class FriendRequestNotifier(private val context: Context) {
     }
 
     private fun notificationIdForInvite(invite: GameInvite): Int {
-        // Stable per (fromUid, roomCode) so even if a replacement invite arrives, it updates cleanly
-        return ("game_invite_${invite.fromUid}_${RoomCodeGenerator.normalize(invite.roomCode)}").hashCode()
+        // Strictly 1 notification ID per roomCode
+        return ("game_invite_room_${RoomCodeGenerator.normalize(invite.roomCode)}").hashCode()
     }
 
     private fun postGameInviteNotification(invite: GameInvite, nowMs: Long) {
@@ -221,6 +248,7 @@ class FriendRequestNotifier(private val context: Context) {
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setOnlyAlertOnce(true)
             .setTimeoutAfter(remainingMs)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -241,5 +269,6 @@ class FriendRequestNotifier(private val context: Context) {
         private const val KEY_NOTIFIED_PREFIX = "notified_requests_"
         private const val KEY_GAME_INVITES_PREFIX = "notified_game_invites_"
         private const val KEY_GAME_INVITE_PAIRS_PREFIX = "notified_game_invite_pairs_"
+        private const val KEY_ACTIVE_GAME_NOTIF_IDS_PREFIX = "active_game_notif_ids_"
     }
 }

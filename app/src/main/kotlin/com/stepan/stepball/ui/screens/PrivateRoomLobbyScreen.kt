@@ -147,12 +147,7 @@ fun PrivateRoomLobbyScreen(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .clickable {
-                        scope.launch {
-                            repository.leaveLobby(roomCode, currentUid)
-                            onLeaveRoom()
-                        }
-                    },
+                    .clickable(onClick = onLeaveRoom),
                 shape = CircleShape,
                 color = SurfaceContainerLowest,
                 border = BorderStroke(1.dp, OutlineVariant)

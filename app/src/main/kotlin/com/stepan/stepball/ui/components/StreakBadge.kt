@@ -37,14 +37,18 @@ fun StreakBadge(
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.LocalFireDepartment,
-                contentDescription = "Streak",
-                tint = Secondary,
-                modifier = Modifier.size(16.dp)
-            )
+            if (streakDays > 0) {
+                RedOrangeFireObject(size = 16.dp)
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.LocalFireDepartment,
+                    contentDescription = "Streak",
+                    tint = Secondary.copy(alpha = 0.55f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
             Text(
                 text = "${streakDays}d streak",
                 style = MonoSmall,

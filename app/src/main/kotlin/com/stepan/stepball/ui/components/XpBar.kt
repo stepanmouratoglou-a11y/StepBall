@@ -1,6 +1,7 @@
 package com.stepan.stepball.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -17,10 +18,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.FullRoundedShape
@@ -32,6 +36,13 @@ import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 import com.stepan.stepball.ui.theme.Tertiary
 import com.stepan.stepball.ui.theme.Tertiary10
 import com.stepan.stepball.ui.theme.Tertiary95
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+private object XpBarAnimationState {
+    var lastXp: Int = 0
+    var lastProgress: Float = 0f
+}
 
 @Composable
 fun XpBar(
@@ -40,12 +51,28 @@ fun XpBar(
     xpForNextLevel: Int,
     modifier: Modifier = Modifier
 ) {
-    val targetProgress = (currentXp.toFloat() / xpForNextLevel.toFloat()).coerceIn(0f, 1f)
-    val animatedProgress by animateFloatAsState(
-        targetValue = targetProgress,
-        animationSpec = tween(durationMillis = 250),
-        label = "xp_progress"
-    )
+    val targetProgress = (currentXp.toFloat() / xpForNextLevel.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    val animatedProgress = remember { Animatable(XpBarAnimationState.lastProgress) }
+    val animatedXp = remember { Animatable(XpBarAnimationState.lastXp.toFloat()) }
+
+    LaunchedEffect(currentXp, xpForNextLevel) {
+        val progressJob = launch {
+            animatedProgress.animateTo(
+                targetValue = targetProgress,
+                animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing)
+            )
+            XpBarAnimationState.lastProgress = targetProgress
+        }
+        val xpJob = launch {
+            animatedXp.animateTo(
+                targetValue = currentXp.toFloat(),
+                animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing)
+            )
+            XpBarAnimationState.lastXp = currentXp
+        }
+        progressJob.join()
+        xpJob.join()
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -80,7 +107,7 @@ fun XpBar(
                         )
                     }
                     Text(
-                        text = "$currentXp / $xpForNextLevel XP",
+                        text = "${animatedXp.value.roundToInt()} / $xpForNextLevel XP",
                         style = MonoSmall,
                         color = OnSurfaceVariant
                     )
@@ -103,10 +130,14 @@ fun XpBar(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction = animatedProgress)
+                        .fillMaxWidth(fraction = animatedProgress.value.coerceIn(0f, 1f))
                         .fillMaxHeight()
                         .clip(FullRoundedShape)
-                        .background(Tertiary)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(Tertiary, Color(0xFF1F8A4C))
+                            )
+                        )
                 )
             }
         }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,8 +23,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Cancel
@@ -58,7 +61,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -66,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepan.stepball.R
@@ -75,6 +83,9 @@ import com.stepan.stepball.data.generateMixedRound
 import com.stepan.stepball.model.JerseyPattern
 import com.stepan.stepball.model.JerseyStyle
 import com.stepan.stepball.model.LineupPlayer
+import com.stepan.stepball.ui.components.FloatingXpBurst
+import com.stepan.stepball.ui.components.QuizComboStreakBadge
+import com.stepan.stepball.ui.components.rememberWrongAnswerShakeOffset
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Error
 import com.stepan.stepball.ui.theme.ErrorContainer
@@ -133,10 +144,14 @@ fun MixedQuizScreen(
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
+    var comboStreak by remember { mutableIntStateOf(0) }
+    var xpBurstKey by remember { mutableIntStateOf(0) }
+    var wrongShakeKey by remember { mutableIntStateOf(0) }
     var selectedAnswer by remember { mutableStateOf<String?>(null) }
     var timeLeft by remember { mutableIntStateOf(timeLimitFor(roundQuestions.first())) }
     var clueUsed by remember { mutableStateOf(false) }
     var eliminatedOptions by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val shakeOffset = rememberWrongAnswerShakeOffset(wrongShakeKey)
 
     val currentItem = roundQuestions[currentIndex]
     val totalQuestions = roundQuestions.size
@@ -187,6 +202,11 @@ fun MixedQuizScreen(
         selectedAnswer = choice
         if (choice == correctAnswerText) {
             correctCount += 1
+            comboStreak += 1
+            xpBurstKey += 1
+        } else {
+            comboStreak = 0
+            wrongShakeKey += 1
         }
     }
 
@@ -208,10 +228,14 @@ fun MixedQuizScreen(
         advanceOrFinish()
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(SurfaceBg)
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = AppSpacing.PageMargin, vertical = AppSpacing.GutterMd)
@@ -283,7 +307,7 @@ fun MixedQuizScreen(
             progress = { ((currentIndex + 1).toFloat() / totalQuestions.toFloat()).coerceIn(0f, 1f) },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = AppSpacing.GutterMd, bottom = AppSpacing.GutterMd)
+                .padding(top = AppSpacing.GutterMd, bottom = AppSpacing.GutterSm)
                 .height(8.dp)
                 .clip(FullRoundedShape),
             color = Tertiary,
@@ -292,6 +316,19 @@ fun MixedQuizScreen(
             gapSize = 0.dp,
             drawStopIndicator = {}
         )
+
+        if (comboStreak >= 2) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = AppSpacing.GutterSm),
+                contentAlignment = Alignment.Center
+            ) {
+                QuizComboStreakBadge(combo = comboStreak)
+            }
+        } else {
+            Spacer(modifier = Modifier.height(AppSpacing.GutterXs))
+        }
 
         LazyColumn(
             state = listState,
@@ -383,6 +420,24 @@ fun MixedQuizScreen(
 
                             is MixedQuizItem.Career -> {
                                 val q = currentItem.question
+                                val careerScrollState = rememberScrollState()
+                                val consumeOuterScroll = remember {
+                                    object : NestedScrollConnection {
+                                        override fun onPostScroll(
+                                            consumed: Offset,
+                                            available: Offset,
+                                            source: NestedScrollSource
+                                        ): Offset = Offset(0f, available.y)
+
+                                        override suspend fun onPostFling(
+                                            consumed: Velocity,
+                                            available: Velocity
+                                        ): Velocity = Velocity(0f, available.y)
+                                    }
+                                }
+                                LaunchedEffect(currentIndex) {
+                                    careerScrollState.scrollTo(0)
+                                }
                                 Text(
                                     text = "Which player had this career path?",
                                     style = MaterialTheme.typography.titleMedium,
@@ -390,7 +445,14 @@ fun MixedQuizScreen(
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 200.dp)
+                                        .nestedScroll(consumeOuterScroll)
+                                        .verticalScroll(careerScrollState),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     q.stops.forEachIndexed { idx, stop ->
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
@@ -423,6 +485,19 @@ fun MixedQuizScreen(
                                             }
                                         }
                                     }
+                                }
+                                if (q.stops.size > 3) {
+                                    Text(
+                                        text = if (careerScrollState.canScrollForward) {
+                                            "Scroll for more clubs (${q.stops.size} stops)"
+                                        } else {
+                                            "End of career timeline (${q.stops.size} stops)"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = OnSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                 }
                             }
 
@@ -700,6 +775,7 @@ fun MixedQuizScreen(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .graphicsLayer { translationX = shakeOffset }
                                 .alpha(if (isEliminated) 0.4f else 1f)
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable(enabled = !revealAnswer && !isEliminated) {
@@ -845,6 +921,16 @@ fun MixedQuizScreen(
                 }
             }
         }
+    }
+
+        FloatingXpBurst(
+            triggerKey = xpBurstKey,
+            xpText = "+$xpPerQuestion XP",
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 64.dp)
+        )
     }
 }
 

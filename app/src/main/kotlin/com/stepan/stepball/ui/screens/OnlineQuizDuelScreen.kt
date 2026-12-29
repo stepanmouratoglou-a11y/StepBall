@@ -66,7 +66,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.stepan.stepball.data.OnlineQuizDuelRepository
 import com.stepan.stepball.data.QuizDuelRoom
 import com.stepan.stepball.model.onlineGameModes
+import com.stepan.stepball.ui.components.FloatingEmojiReactionOverlay
 import com.stepan.stepball.ui.components.PlayerAvatar
+import com.stepan.stepball.ui.components.PulsingRadarIndicator
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.HeadlineLgMobile
@@ -216,6 +218,7 @@ fun OnlineQuizDuelScreen(
         currentUserName.take(2).uppercase()
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     when {
         room.status == OnlineQuizDuelRepository.STATUS_WAITING -> {
             DuelWaitingLobby(
@@ -595,6 +598,12 @@ fun OnlineQuizDuelScreen(
             }
         }
     }
+
+        FloatingEmojiReactionOverlay(
+            emoji = room.lastReactionEmoji.ifBlank { null },
+            triggerKey = room.lastReactionAt
+        )
+    }
 }
 
 @Composable
@@ -662,20 +671,10 @@ private fun DuelWaitingLobby(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(Primary95),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Radar,
-                        contentDescription = null,
-                        tint = Primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
+                PulsingRadarIndicator(
+                    color = Primary,
+                    size = 64.dp
+                )
                 Text(
                     text = "Waiting for rival...",
                     style = HeadlineLgMobile,

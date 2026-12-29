@@ -47,13 +47,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.stepan.stepball.data.generateCareerPathRound
+import androidx.compose.ui.graphics.graphicsLayer
+import com.stepan.stepball.ui.components.FloatingXpBurst
+import com.stepan.stepball.ui.components.QuizComboStreakBadge
+import com.stepan.stepball.ui.components.rememberWrongAnswerShakeOffset
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.OnSurface
@@ -90,8 +99,12 @@ fun CareerPathScreen(
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
+    var comboStreak by remember { mutableIntStateOf(0) }
+    var xpBurstKey by remember { mutableIntStateOf(0) }
+    var wrongShakeKey by remember { mutableIntStateOf(0) }
     var selectedOption by remember { mutableStateOf<String?>(null) }
     var timeLeft by remember { mutableIntStateOf(CAREER_TIME_SECONDS) }
+    val shakeOffset = rememberWrongAnswerShakeOffset(wrongShakeKey)
 
     var fiftyFiftyUsed by remember { mutableStateOf(false) }
     var eliminatedOptions by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -126,10 +139,14 @@ fun CareerPathScreen(
         advanceOrFinish()
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFFFFF8F6))
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .then(if (roundSeed == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
             .padding(horizontal = AppSpacing.GutterLg, vertical = AppSpacing.GutterMd)
@@ -213,6 +230,17 @@ fun CareerPathScreen(
             strokeCap = StrokeCap.Round
         )
 
+        if (comboStreak >= 2) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = AppSpacing.GutterSm),
+                contentAlignment = Alignment.Center
+            ) {
+                QuizComboStreakBadge(combo = comboStreak)
+            }
+        }
+
         val listState = rememberLazyListState()
         LaunchedEffect(currentIndex) {
             listState.scrollToItem(0)
@@ -276,9 +304,32 @@ fun CareerPathScreen(
 
                 Spacer(modifier = Modifier.height(AppSpacing.GutterMd))
 
-                // Numbered Career Stops (scrolls smoothly with outer LazyColumn)
+                // Numbered Career Stops inside a compact scrollable timeline box
+                val careerScrollState = rememberScrollState()
+                val consumeOuterScroll = remember {
+                    object : NestedScrollConnection {
+                        override fun onPostScroll(
+                            consumed: Offset,
+                            available: Offset,
+                            source: NestedScrollSource
+                        ): Offset = Offset(0f, available.y)
+
+                        override suspend fun onPostFling(
+                            consumed: Velocity,
+                            available: Velocity
+                        ): Velocity = Velocity(0f, available.y)
+                    }
+                }
+                LaunchedEffect(currentIndex) {
+                    careerScrollState.scrollTo(0)
+                }
+
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                        .nestedScroll(consumeOuterScroll)
+                        .verticalScroll(careerScrollState),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     currentQuestion.stops.forEachIndexed { idx, stop ->
@@ -341,6 +392,20 @@ fun CareerPathScreen(
                         }
                     }
                 }
+
+                if (currentQuestion.stops.size > 3) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (careerScrollState.canScrollForward) {
+                            "Scroll timeline for more clubs (${currentQuestion.stops.size} stops)"
+                        } else {
+                            "End of career timeline (${currentQuestion.stops.size} stops)"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OnSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                }
             }
         }
             }
@@ -349,7 +414,9 @@ fun CareerPathScreen(
         // 4. Answer Options (A, B, C, D)
         val letters = listOf("A", "B", "C", "D")
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = shakeOffset },
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             currentQuestion.options.forEachIndexed { index, option ->
@@ -387,6 +454,11 @@ fun CareerPathScreen(
                             selectedOption = option
                             if (option == currentQuestion.correctPlayer) {
                                 correctCount += 1
+                                comboStreak += 1
+                                xpBurstKey += 1
+                            } else {
+                                comboStreak = 0
+                                wrongShakeKey += 1
                             }
                         },
                     shape = RoundedCornerShape(20.dp),
@@ -493,5 +565,15 @@ fun CareerPathScreen(
         }
             }
         }
+    }
+
+        FloatingXpBurst(
+            triggerKey = xpBurstKey,
+            xpText = "+$xpPerQuestion XP",
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 84.dp)
+        )
     }
 }

@@ -321,32 +321,38 @@ class PrivateRoomRepository(
         }.awaitLobby()
     }
 
-    suspend fun leaveLobby(roomCode: String, uid: String) {
-        runCatching {
+    /**
+     * Destroys the room document in Firestore if [uid] is the room's host/creator.
+     * If [uid] is a non-host participant in a lobby, removes them cleanly from the participant list.
+     * Returns `true` if the room was destroyed (host left), `false` otherwise.
+     */
+    suspend fun destroyRoomIfHost(roomCode: String, uid: String): Boolean {
+        return runCatching {
             val code = RoomCodeGenerator.normalize(roomCode)
+            if (code.isBlank()) return@runCatching false
             val docRef = roomsCollection.document(code)
             val snap = docRef.get().awaitLobby()
-            if (!snap.exists()) return
-            if (snap.getString("status") != STATUS_SELECTING_GAME) return
+            if (!snap.exists()) return@runCatching false
 
-            val lobby = snap.toPrivateRoomLobby()
-            val remaining = lobby.participants.filterNot { it.uid == uid }
-            if (remaining.isEmpty()) {
-                if (lobby.hostUid == uid) {
-                    docRef.delete().awaitLobby()
-                }
-            } else {
-                val updates = hashMapOf<String, Any>(
-                    "participants" to remaining.map { participantToMap(it) }
-                )
-                if (lobby.hostUid == uid) {
-                    updates["hostUid"] = remaining.first().uid
-                    updates["hostName"] = remaining.first().displayName
-                    updates["hostInitials"] = remaining.first().initials
-                }
-                docRef.update(updates).awaitLobby()
+            val hostUid = snap.getString("hostUid").orEmpty()
+            if (hostUid == uid) {
+                docRef.delete().awaitLobby()
+                return@runCatching true
             }
-        }
+
+            if (snap.getString("status") == STATUS_SELECTING_GAME) {
+                val lobby = snap.toPrivateRoomLobby()
+                val remaining = lobby.participants.filterNot { it.uid == uid }
+                docRef.update(
+                    mapOf("participants" to remaining.map { participantToMap(it) })
+                ).awaitLobby()
+            }
+            false
+        }.getOrDefault(false)
+    }
+
+    suspend fun leaveLobby(roomCode: String, uid: String) {
+        destroyRoomIfHost(roomCode, uid)
     }
 
     private fun participantToMap(p: RoomParticipant): Map<String, String> = mapOf(

@@ -66,6 +66,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepan.stepball.data.generateScoreRound
+import com.stepan.stepball.ui.components.FloatingXpBurst
+import com.stepan.stepball.ui.components.QuizComboStreakBadge
+import com.stepan.stepball.ui.components.rememberWrongAnswerShakeOffset
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Error
 import com.stepan.stepball.ui.theme.ErrorContainer
@@ -116,11 +119,15 @@ fun GuessTheScoreScreen(
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
+    var comboStreak by remember { mutableIntStateOf(0) }
+    var xpBurstKey by remember { mutableIntStateOf(0) }
+    var wrongShakeKey by remember { mutableIntStateOf(0) }
     var selectedOption by remember { mutableStateOf<String?>(null) }
     var timeLeft by remember { mutableIntStateOf(SCORE_TIME_SECONDS) }
     var clueShown by remember { mutableStateOf(false) }
     var fiftyFiftyUsed by remember { mutableStateOf(false) }
     var eliminatedOptions by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val shakeOffset = rememberWrongAnswerShakeOffset(wrongShakeKey)
 
     val currentQuestion = roundQuestions[currentIndex]
     val totalQuestions = roundQuestions.size
@@ -158,10 +165,14 @@ fun GuessTheScoreScreen(
         advanceOrFinish()
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(SurfaceBg)
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = AppSpacing.PageMargin, vertical = AppSpacing.GutterMd)
@@ -233,7 +244,7 @@ fun GuessTheScoreScreen(
             progress = { ((currentIndex + 1).toFloat() / totalQuestions.toFloat()).coerceIn(0f, 1f) },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = AppSpacing.GutterMd, bottom = AppSpacing.GutterMd)
+                .padding(top = AppSpacing.GutterMd, bottom = AppSpacing.GutterSm)
                 .height(8.dp)
                 .clip(FullRoundedShape),
             color = Tertiary,
@@ -242,6 +253,19 @@ fun GuessTheScoreScreen(
             gapSize = 0.dp,
             drawStopIndicator = {}
         )
+
+        if (comboStreak >= 2) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = AppSpacing.GutterSm),
+                contentAlignment = Alignment.Center
+            ) {
+                QuizComboStreakBadge(combo = comboStreak)
+            }
+        } else {
+            Spacer(modifier = Modifier.height(AppSpacing.GutterXs))
+        }
 
         LazyColumn(
             state = listState,
@@ -578,7 +602,10 @@ fun GuessTheScoreScreen(
 
             // 3. 2x2 Tactile Scoreline Options Grid
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)) {
+                Column(
+                    modifier = Modifier.graphicsLayer { translationX = shakeOffset },
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)
+                ) {
                     currentQuestion.options.chunked(2).forEach { rowOptions ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -618,6 +645,11 @@ fun GuessTheScoreScreen(
                                             selectedOption = option
                                             if (option == currentQuestion.correctScore) {
                                                 correctCount += 1
+                                                comboStreak += 1
+                                                xpBurstKey += 1
+                                            } else {
+                                                comboStreak = 0
+                                                wrongShakeKey += 1
                                             }
                                         },
                                     shape = RoundedCornerShape(18.dp),
@@ -728,5 +760,15 @@ fun GuessTheScoreScreen(
                 }
             }
         }
+    }
+
+        FloatingXpBurst(
+            triggerKey = xpBurstKey,
+            xpText = "+$xpPerQuestion XP",
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 64.dp)
+        )
     }
 }

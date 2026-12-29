@@ -60,6 +60,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.stepan.stepball.data.generatePlayerRound
+import androidx.compose.ui.graphics.graphicsLayer
+import com.stepan.stepball.ui.components.FloatingXpBurst
+import com.stepan.stepball.ui.components.QuizComboStreakBadge
+import com.stepan.stepball.ui.components.rememberWrongAnswerShakeOffset
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.OnSurface
@@ -96,9 +100,13 @@ fun GuessThePlayerScreen(
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
+    var comboStreak by remember { mutableIntStateOf(0) }
+    var xpBurstKey by remember { mutableIntStateOf(0) }
+    var wrongShakeKey by remember { mutableIntStateOf(0) }
     var totalXpEarned by remember { mutableIntStateOf(0) }
     var selectedOption by remember { mutableStateOf<String?>(null) }
     var timeLeft by remember { mutableIntStateOf(PLAYER_TIME_SECONDS) }
+    val shakeOffset = rememberWrongAnswerShakeOffset(wrongShakeKey)
 
     var trophiesUnlocked by remember { mutableStateOf(false) }
     var ageUnlocked by remember { mutableStateOf(false) }
@@ -145,10 +153,14 @@ fun GuessThePlayerScreen(
         advanceOrFinish()
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFFFFF8F6))
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .then(if (roundSeed == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
             .padding(horizontal = AppSpacing.GutterLg, vertical = AppSpacing.GutterMd)
@@ -231,6 +243,17 @@ fun GuessThePlayerScreen(
             trackColor = OutlineVariant.copy(alpha = 0.5f),
             strokeCap = StrokeCap.Round
         )
+
+        if (comboStreak >= 2) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = AppSpacing.GutterSm),
+                contentAlignment = Alignment.Center
+            ) {
+                QuizComboStreakBadge(combo = comboStreak)
+            }
+        }
 
         val listState = rememberLazyListState()
         LaunchedEffect(currentIndex) {
@@ -449,6 +472,11 @@ fun GuessThePlayerScreen(
                             if (option == currentQuestion.correctPlayer) {
                                 correctCount += 1
                                 totalXpEarned += currentQuestionXp
+                                comboStreak += 1
+                                xpBurstKey += 1
+                            } else {
+                                comboStreak = 0
+                                wrongShakeKey += 1
                             }
                         },
                     shape = RoundedCornerShape(20.dp),
@@ -458,6 +486,7 @@ fun GuessThePlayerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .graphicsLayer { translationX = if (isSelected && !isCorrect) shakeOffset else 0f }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -550,6 +579,16 @@ fun GuessThePlayerScreen(
         }
             }
         }
+    }
+
+        FloatingXpBurst(
+            triggerKey = xpBurstKey,
+            xpText = "+$currentQuestionXp XP",
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 84.dp)
+        )
     }
 }
 

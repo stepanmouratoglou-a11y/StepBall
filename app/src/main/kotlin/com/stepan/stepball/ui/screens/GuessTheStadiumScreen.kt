@@ -62,6 +62,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.stepan.stepball.R
 import com.stepan.stepball.data.generateStadiumRound
+import androidx.compose.ui.graphics.graphicsLayer
+import com.stepan.stepball.ui.components.FloatingXpBurst
+import com.stepan.stepball.ui.components.QuizComboStreakBadge
+import com.stepan.stepball.ui.components.rememberWrongAnswerShakeOffset
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.OnSurface
@@ -98,8 +102,12 @@ fun GuessTheStadiumScreen(
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
+    var comboStreak by remember { mutableIntStateOf(0) }
+    var xpBurstKey by remember { mutableIntStateOf(0) }
+    var wrongShakeKey by remember { mutableIntStateOf(0) }
     var selectedOption by remember { mutableStateOf<String?>(null) }
     var timeLeft by remember { mutableIntStateOf(STADIUM_TIME_SECONDS) }
+    val shakeOffset = rememberWrongAnswerShakeOffset(wrongShakeKey)
 
     var fiftyFiftyUsed by remember { mutableStateOf(false) }
     var eliminatedOptions by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -134,10 +142,14 @@ fun GuessTheStadiumScreen(
         advanceOrFinish()
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFFFFF8F6))
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .then(if (roundSeed == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
             .padding(horizontal = AppSpacing.GutterLg, vertical = AppSpacing.GutterMd)
@@ -220,6 +232,17 @@ fun GuessTheStadiumScreen(
             trackColor = OutlineVariant.copy(alpha = 0.5f),
             strokeCap = StrokeCap.Round
         )
+
+        if (comboStreak >= 2) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = AppSpacing.GutterSm),
+                contentAlignment = Alignment.Center
+            ) {
+                QuizComboStreakBadge(combo = comboStreak)
+            }
+        }
 
         val listState = rememberLazyListState()
         LaunchedEffect(currentIndex) {
@@ -354,7 +377,9 @@ fun GuessTheStadiumScreen(
         // 4. Answer Options (A, B, C, D)
         val letters = listOf("A", "B", "C", "D")
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = shakeOffset },
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             currentQuestion.options.forEachIndexed { index, option ->
@@ -392,6 +417,11 @@ fun GuessTheStadiumScreen(
                             selectedOption = option
                             if (option == currentQuestion.correctStadium) {
                                 correctCount += 1
+                                comboStreak += 1
+                                xpBurstKey += 1
+                            } else {
+                                comboStreak = 0
+                                wrongShakeKey += 1
                             }
                         },
                     shape = RoundedCornerShape(20.dp),
@@ -498,6 +528,16 @@ fun GuessTheStadiumScreen(
         }
             }
         }
+    }
+
+        FloatingXpBurst(
+            triggerKey = xpBurstKey,
+            xpText = "+$xpPerQuestion XP",
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 84.dp)
+        )
     }
 }
 

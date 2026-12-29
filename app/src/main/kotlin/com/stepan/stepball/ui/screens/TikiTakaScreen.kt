@@ -235,12 +235,7 @@ fun TikiTakaScreen(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .clickable {
-                        if (isWaiting && room != null && room.hostUid == currentUid) {
-                            scope.launch { onlineRepository.cancelWaitingRoom(room.roomCode, currentUid) }
-                        }
-                        onLeaveRoom()
-                    },
+                    .clickable(onClick = onLeaveRoom),
                 shape = CircleShape,
                 color = SurfaceContainerLowest,
                 border = BorderStroke(1.dp, OutlineVariant)
