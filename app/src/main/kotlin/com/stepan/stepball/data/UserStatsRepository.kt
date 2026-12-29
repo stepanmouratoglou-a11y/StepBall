@@ -82,6 +82,8 @@ class UserStatsRepository(
         ModeMeta("transfer", "Guess The Transfer Fee", R.drawable.ic_transfer, isPrimaryAccent = true),
         ModeMeta("impostor", "Who's the Impostor?", R.drawable.ic_impostor, isPrimaryAccent = false),
         ModeMeta("mixed", "All-In Mixed Quiz", R.drawable.ic_mixed, isPrimaryAccent = true),
+        ModeMeta("top_5", "Top 5", R.drawable.ic_top_5, isPrimaryAccent = false),
+        ModeMeta("score", "Guess The Score", R.drawable.ic_scoreboard, isPrimaryAccent = true),
         ModeMeta("tiki_taka", "Tiki Taka", R.drawable.ic_tiki_taka, isPrimaryAccent = true),
         ModeMeta("find_imposter", "Find the Imposter", R.drawable.ic_impostor, isPrimaryAccent = false)
     )

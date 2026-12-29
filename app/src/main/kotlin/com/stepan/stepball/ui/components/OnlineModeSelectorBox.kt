@@ -1,12 +1,14 @@
 package com.stepan.stepball.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -21,9 +23,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -36,10 +41,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -186,9 +195,32 @@ fun OnlineModeSelectorBox(
     modifier: Modifier = Modifier
 ) {
     val hotModes = remember(modes) { modes.filter { it.isHot } }
-    val moreModes = remember(modes) { modes.filterNot { it.isHot } }
-    var expanded by remember(selectedMode?.id) {
+    val moreModes = remember(modes) {
+        modes.filterNot { it.isHot }.sortedBy {
+            when (it.id) {
+                "mixed" -> 0
+                "top_5" -> 1
+                else -> 2
+            }
+        }
+    }
+    var expanded by rememberSaveable {
         mutableStateOf(selectedMode != null && !selectedMode.isHot)
+    }
+    val scope = rememberCoroutineScope()
+    val initialPage = remember(moreModes) {
+        selectedMode?.let { sel -> moreModes.indexOfFirst { it.id == sel.id } }
+            ?.takeIf { it >= 0 } ?: 0
+    }
+    val pagerState = rememberPagerState(
+        initialPage = initialPage.coerceIn(0, (moreModes.size - 1).coerceAtLeast(0)),
+        pageCount = { moreModes.size }
+    )
+    LaunchedEffect(selectedMode?.id, moreModes) {
+        val target = selectedMode?.let { sel -> moreModes.indexOfFirst { it.id == sel.id } } ?: -1
+        if (target >= 0 && target != pagerState.currentPage) {
+            pagerState.animateScrollToPage(target)
+        }
     }
 
     Surface(
@@ -259,7 +291,7 @@ fun OnlineModeSelectorBox(
                 )
             }
 
-            // Expandable Online Quiz Duels (all offline modes now online!)
+            // Expandable Online Quiz Duels: compact horizontal pager showing 1 game at a time (Mixed first) + dots
             AnimatedVisibility(
                 visible = expanded && moreModes.isNotEmpty(),
                 enter = expandVertically() + fadeIn(),
@@ -285,13 +317,18 @@ fun OnlineModeSelectorBox(
                             color = OnSurface
                         )
                         Text(
-                            text = "Same 10 questions • Live score",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "Swipe • ${pagerState.currentPage + 1} / ${moreModes.size}",
+                            style = MonoSmall,
                             color = OnSurfaceVariant
                         )
                     }
 
-                    moreModes.forEach { mode ->
+                    HorizontalPager(
+                        state = pagerState,
+                        pageSpacing = AppSpacing.GutterSm,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { page ->
+                        val mode = moreModes[page]
                         OnlineModeOptionRow(
                             mode = mode,
                             isSelected = selectedMode?.id == mode.id,
@@ -300,6 +337,41 @@ fun OnlineModeSelectorBox(
                             enabled = enabled,
                             onClick = { onSelectMode(mode) }
                         )
+                    }
+
+                    // Page indicator dots (1 dot per game; active game is colored)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(moreModes.size) { index ->
+                            val isActive = index == pagerState.currentPage
+                            val dotWidth by animateDpAsState(
+                                targetValue = if (isActive) 18.dp else 7.dp,
+                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                                label = "mode_dot_width"
+                            )
+                            val dotColor by animateColorAsState(
+                                targetValue = if (isActive) Primary else OutlineVariant,
+                                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                                label = "mode_dot_color"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .height(7.dp)
+                                    .width(dotWidth)
+                                    .clip(FullRoundedShape)
+                                    .background(dotColor)
+                                    .clickable {
+                                        scope.launch {
+                                            pagerState.animateScrollToPage(index)
+                                        }
+                                    }
+                            )
+                        }
                     }
                 }
             }

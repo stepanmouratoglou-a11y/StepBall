@@ -742,9 +742,9 @@ private fun PrivateRoomInviteFriendsDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = if (friend.isOnline) "@${friend.username} • Online" else "@${friend.username}",
+                                                text = "@${friend.username}",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = if (friend.isOnline) Tertiary else OnSurfaceVariant
+                                                color = OnSurfaceVariant
                                             )
                                         }
                                     }

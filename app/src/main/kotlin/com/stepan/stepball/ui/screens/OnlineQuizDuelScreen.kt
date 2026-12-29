@@ -199,7 +199,11 @@ fun OnlineQuizDuelScreen(
     }
 
     val isHost = room.isHost(currentUid)
-    val totalQuestionsForMode = if (room.modeId == "mixed") 15 else 10
+    val totalQuestionsForMode = when (room.modeId) {
+        "mixed" -> 15
+        "top_5" -> 5
+        else -> 10
+    }
     val myFinished = if (isHost) room.hostFinished else room.guestFinished
     val myCorrect = if (isHost) room.hostCorrect else room.guestCorrect
     val myAnswered = if (isHost) room.hostAnswered else room.guestAnswered
@@ -494,6 +498,22 @@ fun OnlineQuizDuelScreen(
                             "mixed" -> MixedQuizScreen(
                                 difficultyLabel = modeMeta?.difficultyLevel ?: "Hard",
                                 xpReward = modeMeta?.xpReward ?: 150,
+                                onFinish = onQuizFinish,
+                                onCloseClick = onForfeitClose,
+                                roundSeed = room.quizSeed,
+                                onProgressUpdate = onProgress
+                            )
+                            "top_5" -> Top5Screen(
+                                difficultyLabel = modeMeta?.difficultyLevel ?: "Hard",
+                                xpReward = modeMeta?.xpReward ?: 150,
+                                onFinish = onQuizFinish,
+                                onCloseClick = onForfeitClose,
+                                roundSeed = room.quizSeed,
+                                onProgressUpdate = onProgress
+                            )
+                            "score" -> GuessTheScoreScreen(
+                                difficultyLabel = modeMeta?.difficultyLevel ?: "Medium",
+                                xpReward = modeMeta?.xpReward ?: 100,
                                 onFinish = onQuizFinish,
                                 onCloseClick = onForfeitClose,
                                 roundSeed = room.quizSeed,

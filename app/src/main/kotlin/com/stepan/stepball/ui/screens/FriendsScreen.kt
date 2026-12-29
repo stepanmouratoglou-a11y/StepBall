@@ -112,6 +112,7 @@ import java.util.Locale
 fun FriendsScreen(
     userStats: UserStats,
     friends: List<FriendEntry> = emptyList(),
+    globalPlayers: List<FriendEntry> = emptyList(),
     friendRequests: List<FriendRequest> = emptyList(),
     h2hRecords: Map<String, FriendH2HRecord> = emptyMap(),
     userEmail: String? = null,
@@ -135,7 +136,7 @@ fun FriendsScreen(
     var invitedFriendIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var dismissedRequestIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var acceptedFriends by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
-    var activeBoardTab by remember { mutableStateOf(0) } // 0 = Leaderboard, 1 = Head-to-Head
+    var activeBoardTab by remember { mutableStateOf(0) } // 0 = Friends, 1 = Global, 2 = Head-to-Head
     var selectedH2HModeId by remember { mutableStateOf<String?>(null) } // null = Overall
     var inspectingH2HFriend by remember { mutableStateOf<FriendEntry?>(null) }
 
@@ -186,6 +187,44 @@ fun FriendsScreen(
             .distinctBy { it.id }
         (allOthers + currentUserEntry)
             .sortedByDescending { it.seasonScore }
+    }
+
+    val friendIds = remember(friends, acceptedFriends) {
+        (friends + acceptedFriends)
+            .filterNot { it.isCurrentUser }
+            .map { it.id }
+            .toSet()
+    }
+
+    val combinedGlobalLeaderboard = remember(globalPlayers, currentUserEntry) {
+        val hasMe = globalPlayers.any { it.isCurrentUser }
+        val base = if (hasMe) {
+            globalPlayers.map { entry ->
+                if (entry.isCurrentUser) entry.copy(
+                    displayName = currentUserEntry.displayName,
+                    username = currentUserEntry.username,
+                    initials = currentUserEntry.initials,
+                    seasonScore = maxOf(entry.seasonScore, currentUserEntry.seasonScore),
+                    profilePhotoData = currentUserEntry.profilePhotoData ?: entry.profilePhotoData,
+                    isOnline = false
+                ) else entry.copy(isOnline = false)
+            }
+        } else {
+            globalPlayers.map { it.copy(isOnline = false) } + currentUserEntry.copy(isOnline = false)
+        }
+        base.distinctBy { it.id }.sortedByDescending { it.seasonScore }
+    }
+
+    val filteredGlobalLeaderboard = remember(combinedGlobalLeaderboard, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) {
+            combinedGlobalLeaderboard
+        } else {
+            combinedGlobalLeaderboard.filter {
+                it.displayName.lowercase().contains(q) ||
+                    it.username.lowercase().contains(q)
+            }
+        }
     }
 
     val filteredLeaderboard = remember(combinedLeaderboard, searchQuery) {
@@ -452,55 +491,27 @@ fun FriendsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = if (activeBoardTab == 0) "Friends leaderboard" else "Head-to-Head",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = OnSurface
-                                )
-                                val onlineCount = remember(friends, acceptedFriends) {
-                                    (friends + acceptedFriends)
-                                        .filterNot { it.isCurrentUser }
-                                        .distinctBy { it.id }
-                                        .count { it.isOnline }
-                                }
-                                if (onlineCount > 0) {
-                                    Surface(
-                                        shape = FullRoundedShape,
-                                        color = Tertiary95,
-                                        border = BorderStroke(1.dp, Tertiary.copy(alpha = 0.25f))
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(7.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFF22C55E))
-                                            )
-                                            Text(
-                                                text = "$onlineCount online",
-                                                style = MonoSmall,
-                                                color = Tertiary10
-                                            )
-                                        }
-                                    }
-                                }
-                            }
                             Text(
-                                text = if (activeBoardTab == 0) "Tap for profile" else "Rivalry tracker",
+                                text = when (activeBoardTab) {
+                                    0 -> "Friends leaderboard"
+                                    1 -> "Global leaderboard"
+                                    else -> "Head-to-Head"
+                                },
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = OnSurface
+                            )
+                            Text(
+                                text = when (activeBoardTab) {
+                                    0 -> "Tap for profile"
+                                    1 -> "All players"
+                                    else -> "Rivalry tracker"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = OnSurfaceVariant
                             )
                         }
 
-                        // Segmented Switcher: Leaderboard | Head-to-Head
+                        // Segmented Switcher: Friends | Global | H2H
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = FullRoundedShape,
@@ -514,8 +525,9 @@ fun FriendsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 listOf(
-                                    0 to "Leaderboard",
-                                    1 to "Head-to-Head"
+                                    0 to "Friends",
+                                    1 to "Global",
+                                    2 to "H2H"
                                 ).forEach { (tabIdx, label) ->
                                     val selected = activeBoardTab == tabIdx
                                     Box(
@@ -537,7 +549,11 @@ fun FriendsScreen(
                             }
                         }
 
-                        if (activeBoardTab == 0) {
+                        if (activeBoardTab == 0 || activeBoardTab == 1) {
+                            val isGlobalTab = activeBoardTab == 1
+                            val sourceList = if (isGlobalTab) combinedGlobalLeaderboard else combinedLeaderboard
+                            val displayList = if (isGlobalTab) filteredGlobalLeaderboard else filteredLeaderboard
+
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(24.dp),
@@ -550,21 +566,27 @@ fun FriendsScreen(
                                         .padding(AppSpacing.GutterLg),
                                     verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
                                 ) {
-                                    if (filteredLeaderboard.isEmpty()) {
+                                    if (displayList.isEmpty()) {
                                         Text(
-                                            text = "No friends match \"$searchQuery\".",
+                                            text = if (searchQuery.isNotBlank()) {
+                                                "No players match \"$searchQuery\"."
+                                            } else {
+                                                "No players ranked yet."
+                                            },
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = OnSurfaceVariant
                                         )
                                     } else {
-                                        filteredLeaderboard.forEachIndexed { index, entry ->
-                                            val rank = combinedLeaderboard.indexOfFirst { it.id == entry.id } + 1
+                                        displayList.forEachIndexed { index, entry ->
+                                            val rank = sourceList.indexOfFirst { it.id == entry.id } + 1
                                             val overallH2H = h2hRecords[entry.id]?.statsForMode(null)
                                             LeaderboardFriendRow(
                                                 rank = rank,
                                                 entry = entry,
                                                 overallH2H = overallH2H,
                                                 isInvited = entry.id in invitedFriendIds,
+                                                showOnlineIndicator = !isGlobalTab && !entry.isCurrentUser,
+                                                showPlayButton = !entry.isCurrentUser && (!isGlobalTab || entry.id in friendIds),
                                                 onRowClick = {
                                                     if (!entry.isCurrentUser) {
                                                         onViewFriendProfile(entry)
@@ -577,7 +599,7 @@ fun FriendsScreen(
                                                 }
                                             )
 
-                                            if (index < filteredLeaderboard.lastIndex) {
+                                            if (index < displayList.lastIndex) {
                                                 HorizontalDivider(
                                                     thickness = 1.dp,
                                                     color = OutlineVariant
@@ -586,7 +608,7 @@ fun FriendsScreen(
                                         }
                                     }
 
-                                    if (combinedLeaderboard.size == 1 && searchQuery.isBlank()) {
+                                    if (!isGlobalTab && combinedLeaderboard.size == 1 && searchQuery.isBlank()) {
                                         HorizontalDivider(
                                             thickness = 1.dp,
                                             color = OutlineVariant.copy(alpha = 0.6f)
@@ -871,6 +893,8 @@ private fun LeaderboardFriendRow(
     entry: FriendEntry,
     overallH2H: ModeH2HStats?,
     isInvited: Boolean,
+    showOnlineIndicator: Boolean = !entry.isCurrentUser,
+    showPlayButton: Boolean = !entry.isCurrentUser,
     onRowClick: () -> Unit,
     onPlayClick: () -> Unit
 ) {
@@ -941,7 +965,7 @@ private fun LeaderboardFriendRow(
                     size = 40.dp,
                     borderColor = if (entry.isCurrentUser) Primary else OutlineVariant,
                     borderWidth = 1.dp,
-                    showOnlineIndicator = !entry.isCurrentUser,
+                    showOnlineIndicator = showOnlineIndicator,
                     isOnline = entry.isOnline
                 )
 
@@ -982,13 +1006,6 @@ private fun LeaderboardFriendRow(
                             style = MonoSmall,
                             color = if (entry.isCurrentUser) Primary10 else OnSurfaceVariant
                         )
-                        if (!entry.isCurrentUser && entry.isOnline) {
-                            Text(
-                                text = "• Online",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Tertiary
-                            )
-                        }
                         if (!entry.isCurrentUser && overallH2H != null && overallH2H.totalMatches > 0) {
                             val chipBg = when {
                                 overallH2H.wins > overallH2H.losses -> Tertiary95
@@ -1017,7 +1034,7 @@ private fun LeaderboardFriendRow(
                 }
             }
 
-            if (!entry.isCurrentUser) {
+            if (showPlayButton) {
                 Spacer(modifier = Modifier.width(AppSpacing.GutterSm))
 
                 Surface(

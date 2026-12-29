@@ -7,6 +7,7 @@ import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.stepan.stepball.model.BannerTheme
 import com.stepan.stepball.model.FriendEntry
@@ -86,6 +87,41 @@ class FriendsRepository(
             clearFriendListeners()
             userRegistration.remove()
         }
+    }
+
+    /**
+     * Observes the top global players ordered by XP descending, regardless of friendship.
+     * Private profiles (`publicProfile == false`) are excluded except for the signed-in user.
+     * Presence/online indicator is intentionally disabled for global leaderboard entries.
+     */
+    fun observeGlobalLeaderboard(
+        currentUid: String,
+        limit: Long = 50L
+    ): Flow<List<FriendEntry>> = callbackFlow {
+        val registration = usersCollection
+            .orderBy(FIELD_XP, Query.Direction.DESCENDING)
+            .limit(limit)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.w(TAG, "observeGlobalLeaderboard error", error)
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+
+                val entries = snapshot?.documents.orEmpty()
+                    .mapIndexedNotNull { index, doc ->
+                        val isMe = doc.id == currentUid
+                        val isPublic = doc.getBoolean(FIELD_PUBLIC_PROFILE) ?: true
+                        if (!isPublic && !isMe) return@mapIndexedNotNull null
+                        doc.toFriendEntry(accentIndex = index).copy(
+                            isCurrentUser = isMe,
+                            isOnline = false
+                        )
+                    }
+                    .sortedByDescending { it.seasonScore }
+                trySend(entries)
+            }
+        awaitClose { registration.remove() }
     }
 
     /**

@@ -101,6 +101,20 @@ val offlineGameModes: List<GameMode> = listOf(
         description = "15 random questions from every quiz mode.",
         difficultyLevel = "Hard",
         iconRes = R.drawable.ic_mixed
+    ),
+    GameMode(
+        id = "top_5",
+        title = "Top 5",
+        description = "Search and reveal all 5 ranked players before 3 strikes.",
+        difficultyLevel = "Hard",
+        iconRes = R.drawable.ic_top_5
+    ),
+    GameMode(
+        id = "score",
+        title = "Guess The Score",
+        description = "Call the final score of iconic finals and semi-finals.",
+        difficultyLevel = "Medium",
+        iconRes = R.drawable.ic_scoreboard
     )
 )
 

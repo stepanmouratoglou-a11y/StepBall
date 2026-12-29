@@ -68,6 +68,7 @@ import com.stepan.stepball.ui.screens.FriendsScreen
 import com.stepan.stepball.ui.screens.GuessTheLogoScreen
 import com.stepan.stepball.ui.screens.GuessTheNumberScreen
 import com.stepan.stepball.ui.screens.GuessThePlayerScreen
+import com.stepan.stepball.ui.screens.GuessTheScoreScreen
 import com.stepan.stepball.ui.screens.GuessTheStadiumScreen
 import com.stepan.stepball.ui.screens.GuessTheTransferScreen
 import com.stepan.stepball.ui.screens.HomeScreen
@@ -79,6 +80,7 @@ import com.stepan.stepball.ui.screens.OnlineQuizDuelScreen
 import com.stepan.stepball.ui.screens.PrivateRoomLobbyScreen
 import com.stepan.stepball.ui.screens.ProfileScreen
 import com.stepan.stepball.ui.screens.TikiTakaScreen
+import com.stepan.stepball.ui.screens.Top5Screen
 import com.stepan.stepball.ui.screens.WhosTheImpostorScreen
 import com.stepan.stepball.ui.theme.StepBallTheme
 import kotlinx.coroutines.Dispatchers
@@ -248,6 +250,11 @@ class MainActivity : ComponentActivity() {
 
                 val friends by remember(currentUid) {
                     if (currentUid != null) friendsRepository.observeFriends(currentUid)
+                    else flowOf(emptyList<FriendEntry>())
+                }.collectAsState(initial = emptyList())
+
+                val globalPlayers by remember(currentUid) {
+                    if (currentUid != null) friendsRepository.observeGlobalLeaderboard(currentUid)
                     else flowOf(emptyList<FriendEntry>())
                 }.collectAsState(initial = emptyList())
 
@@ -721,6 +728,40 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onCloseClick = { activeMode = null }
                                     )
+                                    "top_5" -> Top5Screen(
+                                        difficultyLabel = mode.difficultyLevel,
+                                        xpReward = mode.xpReward,
+                                        onFinish = { correct, total, xpEarned ->
+                                            scope.launch {
+                                                statsRepository.recordGameResult(
+                                                    modeId = "top_5",
+                                                    correctAnswers = correct,
+                                                    totalQuestions = total,
+                                                    xpEarned = xpEarned,
+                                                    uid = currentUid
+                                                )
+                                            }
+                                            activeMode = null
+                                        },
+                                        onCloseClick = { activeMode = null }
+                                    )
+                                    "score" -> GuessTheScoreScreen(
+                                        difficultyLabel = mode.difficultyLevel,
+                                        xpReward = mode.xpReward,
+                                        onFinish = { correct, total, xpEarned ->
+                                            scope.launch {
+                                                statsRepository.recordGameResult(
+                                                    modeId = "score",
+                                                    correctAnswers = correct,
+                                                    totalQuestions = total,
+                                                    xpEarned = xpEarned,
+                                                    uid = currentUid
+                                                )
+                                            }
+                                            activeMode = null
+                                        },
+                                        onCloseClick = { activeMode = null }
+                                    )
                                     else -> {
                                         activeMode = null
                                     }
@@ -934,6 +975,7 @@ class MainActivity : ComponentActivity() {
                             2 -> FriendsScreen(
                                 userStats = userStats,
                                 friends = friends,
+                                globalPlayers = globalPlayers,
                                 friendRequests = friendRequests,
                                 h2hRecords = h2hRecords,
                                 userEmail = currentUser?.email,
