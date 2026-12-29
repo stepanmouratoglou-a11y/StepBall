@@ -121,6 +121,8 @@ fun PrivateRoomLobbyScreen(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isLaunching by remember { mutableStateOf(false) }
     var showInviteDialog by remember { mutableStateOf(false) }
+    var isSendingInvite by remember { mutableStateOf(false) }
+    var invitedFriendExpiries by remember(roomCode) { mutableStateOf<Map<String, Long>>(emptyMap()) }
 
     val lobby = lobbyState
     val isHost = lobby?.isHost(currentUid) == true
@@ -585,21 +587,35 @@ fun PrivateRoomLobbyScreen(
     }
 
     if (showInviteDialog) {
+        val now = System.currentTimeMillis()
+        val alreadyInvitedIds = invitedFriendExpiries
+            .filterValues { it > now }
+            .keys
+        val invitableFriends = friends.filter { f ->
+            lobby?.participants?.none { it.uid == f.id } ?: true
+        }
         PrivateRoomInviteFriendsDialog(
-            friends = friends,
+            friends = invitableFriends,
             roomCode = roomCode,
             selectedMode = selectedMode,
+            alreadyInvitedIds = alreadyInvitedIds,
+            isSending = isSendingInvite,
             onDismiss = { showInviteDialog = false },
             onInvite = { friend ->
+                if (isSendingInvite || friend.id in alreadyInvitedIds) return@PrivateRoomInviteFriendsDialog
                 scope.launch {
+                    isSendingInvite = true
                     showInviteDialog = false
                     onInviteFriendToRoom(friend, roomCode, selectedMode)
                         .onSuccess {
-                            statusMessage = "Invited ${friend.displayName} to room $roomCode"
+                            invitedFriendExpiries = invitedFriendExpiries +
+                                (friend.id to (System.currentTimeMillis() + com.stepan.stepball.model.GameInvite.INVITE_TTL_MS))
+                            statusMessage = "Invited ${friend.displayName} to room $roomCode (valid 3 min)"
                         }
                         .onFailure { err ->
                             errorMessage = err.localizedMessage ?: "Could not send invite."
                         }
+                    isSendingInvite = false
                 }
             }
         )
@@ -611,6 +627,8 @@ private fun PrivateRoomInviteFriendsDialog(
     friends: List<FriendEntry>,
     roomCode: String,
     selectedMode: OnlineGameMode?,
+    alreadyInvitedIds: Set<String> = emptySet(),
+    isSending: Boolean = false,
     onDismiss: () -> Unit,
     onInvite: (FriendEntry) -> Unit
 ) {
@@ -681,11 +699,14 @@ private fun PrivateRoomInviteFriendsDialog(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         friends.sortedByDescending { it.isOnline }.forEach { friend ->
+                            val alreadyInvited = friend.id in alreadyInvitedIds
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .clickable { onInvite(friend) },
+                                    .clickable(enabled = !alreadyInvited && !isSending) {
+                                        onInvite(friend)
+                                    },
                                 shape = RoundedCornerShape(16.dp),
                                 color = SurfaceContainerLow,
                                 border = BorderStroke(1.dp, OutlineVariant)
@@ -729,12 +750,12 @@ private fun PrivateRoomInviteFriendsDialog(
                                     }
                                     Surface(
                                         shape = FullRoundedShape,
-                                        color = Primary
+                                        color = if (alreadyInvited) Tertiary95 else Primary
                                     ) {
                                         Text(
-                                            text = "Invite",
+                                            text = if (alreadyInvited) "Invited" else "Invite",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
+                                            color = if (alreadyInvited) Tertiary10 else Color.White,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                         )
                                     }

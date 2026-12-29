@@ -24,6 +24,9 @@ class TikiTakaOnlineRepository(
 ) {
     private val roomsCollection get() = firestore.collection(COLLECTION_ROOMS)
     private val invitesCollection get() = firestore.collection(COLLECTION_GAME_INVITES)
+    private val inviteSendLock = Any()
+    private val inFlightInviteKeys = mutableSetOf<String>()
+    private val recentSentInvites = mutableMapOf<String, Long>()
     suspend fun createRoom(
         hostUid: String,
         hostName: String,
@@ -155,7 +158,9 @@ class TikiTakaOnlineRepository(
             if (snapshot == null || !snapshot.exists()) {
                 trySend(null)
             } else {
-                trySend(snapshot.toTikiTakaRoom())
+                runCatching { snapshot.toTikiTakaRoom() }
+                    .onSuccess { trySend(it) }
+                    .onFailure { Log.w(TAG, "Failed to parse room $code", it) }
             }
         }
         awaitClose { registration.remove() }
@@ -187,9 +192,15 @@ class TikiTakaOnlineRepository(
 
         firestore.runTransaction { tx ->
             val snap = tx.get(docRef)
+            if (!snap.exists()) {
+                throw IllegalStateException("Room $code not found.")
+            }
             val room = snap.toTikiTakaRoom()
             if (room.status != STATUS_PLAYING) {
                 throw IllegalStateException("Waiting for match to start.")
+            }
+            if (room.rowHeaders.size < 3 || room.colHeaders.size < 3 || room.cells.size < 9) {
+                throw IllegalStateException("Board is still syncing. Please try again.")
             }
             val myMark = room.markFor(uid)
             if (myMark.isBlank() || room.currentTurn != myMark) {
@@ -270,6 +281,7 @@ class TikiTakaOnlineRepository(
             val docRef = roomsCollection.document(code)
             firestore.runTransaction { tx ->
                 val snap = tx.get(docRef)
+                if (!snap.exists()) return@runTransaction
                 val room = snap.toTikiTakaRoom()
                 if (room.status != STATUS_PLAYING || room.currentTurn != expectedTurn) return@runTransaction
                 val nextTurn = if (expectedTurn == "X") "O" else "X"
@@ -290,6 +302,7 @@ class TikiTakaOnlineRepository(
             val docRef = roomsCollection.document(code)
             firestore.runTransaction { tx ->
                 val snap = tx.get(docRef)
+                if (!snap.exists()) return@runTransaction
                 val room = snap.toTikiTakaRoom()
                 if (room.status == STATUS_FINISHED) return@runTransaction
                 val myMark = room.markFor(uid)
@@ -337,17 +350,74 @@ class TikiTakaOnlineRepository(
         modeId: String = "tiki_taka",
         modeTitle: String = "Tiki Taka"
     ): Result<Unit> = runCatching {
-        val data = hashMapOf<String, Any>(
-            "fromUid" to fromUid,
-            "fromName" to fromName.ifBlank { "Player" },
-            "toUid" to toUid,
-            "roomCode" to normalizeRoomCode(roomCode),
-            "modeId" to modeId,
-            "modeTitle" to modeTitle,
-            "status" to "pending",
-            "createdAt" to FieldValue.serverTimestamp()
-        )
-        invitesCollection.add(data).awaitOnline()
+        require(fromUid.isNotBlank() && toUid.isNotBlank()) { "Invalid player information." }
+        require(fromUid != toUid) { "You cannot invite yourself." }
+
+        val normalizedCode = normalizeRoomCode(roomCode)
+        require(normalizedCode.isNotBlank()) { "Invalid room code." }
+
+        val now = System.currentTimeMillis()
+        val inviteKey = "${fromUid}_${toUid}_${normalizedCode}"
+        synchronized(inviteSendLock) {
+            val cachedExpiry = recentSentInvites[inviteKey]
+            if (inviteKey in inFlightInviteKeys || (cachedExpiry != null && now < cachedExpiry)) {
+                throw IllegalStateException("Invite already sent to this friend for room $normalizedCode.")
+            }
+            inFlightInviteKeys.add(inviteKey)
+        }
+
+        try {
+            val existingSent = invitesCollection
+                .whereEqualTo("fromUid", fromUid)
+                .get()
+                .awaitOnline()
+                .documents
+
+            for (doc in existingSent) {
+                val docToUid = doc.getString("toUid").orEmpty()
+                val docStatus = doc.getString("status").orEmpty()
+                if (docToUid != toUid || docStatus != "pending") continue
+
+                val docRoomCode = normalizeRoomCode(doc.getString("roomCode").orEmpty())
+                val createdMs = doc.getLong("createdAtMs")
+                    ?: doc.getTimestamp("createdAt")?.toDate()?.time
+                    ?: 0L
+                val expiresMs = doc.getLong("expiresAtMs")
+                    ?: if (createdMs > 0L) createdMs + GameInvite.INVITE_TTL_MS else 0L
+                val expired = expiresMs > 0L && now >= expiresMs
+
+                if (!expired && docRoomCode == normalizedCode) {
+                    synchronized(inviteSendLock) {
+                        if (expiresMs > now) {
+                            recentSentInvites[inviteKey] = expiresMs
+                        }
+                    }
+                    throw IllegalStateException("Invite already sent to this friend for room $normalizedCode.")
+                }
+            }
+
+            val expiresAt = now + GameInvite.INVITE_TTL_MS
+            val data = hashMapOf<String, Any>(
+                "fromUid" to fromUid,
+                "fromName" to fromName.ifBlank { "Player" },
+                "toUid" to toUid,
+                "roomCode" to normalizedCode,
+                "modeId" to modeId,
+                "modeTitle" to modeTitle,
+                "status" to "pending",
+                "createdAtMs" to now,
+                "expiresAtMs" to expiresAt,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            invitesCollection.add(data).awaitOnline()
+            synchronized(inviteSendLock) {
+                recentSentInvites[inviteKey] = expiresAt
+            }
+        } finally {
+            synchronized(inviteSendLock) {
+                inFlightInviteKeys.remove(inviteKey)
+            }
+        }
     }
 
     fun observeIncomingGameInvites(uid: String): Flow<List<GameInvite>> = callbackFlow {
@@ -356,24 +426,55 @@ class TikiTakaOnlineRepository(
             .whereEqualTo("status", "pending")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
+                    android.util.Log.w(TAG, "observeIncomingGameInvites error", error)
                     trySend(emptyList())
                     return@addSnapshotListener
                 }
-                val invites = snapshot?.documents.orEmpty().mapNotNull { doc ->
+                val now = System.currentTimeMillis()
+                val activeInvites = mutableListOf<GameInvite>()
+
+                snapshot?.documents.orEmpty().forEach { doc ->
                     val roomCode = doc.getString("roomCode").orEmpty()
-                    if (roomCode.isBlank()) return@mapNotNull null
-                    GameInvite(
+                    if (roomCode.isBlank()) return@forEach
+
+                    val createdMs = doc.getLong("createdAtMs")
+                        ?: doc.getTimestamp("createdAt")?.toDate()?.time
+                        ?: now
+                    val expiresMs = doc.getLong("expiresAtMs")
+                        ?: (createdMs + GameInvite.INVITE_TTL_MS)
+
+                    val invite = GameInvite(
                         id = doc.id,
                         fromUid = doc.getString("fromUid").orEmpty(),
                         fromName = doc.getString("fromName").orEmpty().ifBlank { "Player" },
                         toUid = doc.getString("toUid").orEmpty(),
-                        roomCode = roomCode,
+                        roomCode = normalizeRoomCode(roomCode),
                         modeId = doc.getString("modeId").orEmpty().ifBlank { "tiki_taka" },
                         modeTitle = doc.getString("modeTitle").orEmpty().ifBlank { "Tiki Taka" },
-                        status = doc.getString("status").orEmpty().ifBlank { "pending" }
+                        status = doc.getString("status").orEmpty().ifBlank { "pending" },
+                        createdAtMs = createdMs,
+                        expiresAtMs = expiresMs
                     )
+
+                    if (invite.isExpired(now)) {
+                        // Mark expired in Firestore so stale pending invites don't accumulate
+                        invitesCollection.document(doc.id).update("status", "expired")
+                            .addOnFailureListener { e -> Log.w(TAG, "Failed to expire invite ${doc.id}", e) }
+                    } else {
+                        activeInvites.add(invite)
+                    }
                 }
-                trySend(invites)
+
+                // Deduplicate by (fromUid, roomCode), keeping the most recent active invite
+                val deduplicated = deduplicateActiveInvites(activeInvites, now)
+                val keptIds = deduplicated.map { it.id }.toSet()
+                activeInvites.forEach { invite ->
+                    if (invite.id !in keptIds) {
+                        invitesCollection.document(invite.id).update("status", "expired")
+                            .addOnFailureListener { e -> Log.w(TAG, "Failed to expire duplicate invite ${invite.id}", e) }
+                    }
+                }
+                trySend(deduplicated)
             }
         awaitClose { registration.remove() }
     }
@@ -403,14 +504,11 @@ class TikiTakaOnlineRepository(
     )
 
     private fun DocumentSnapshot.toTikiTakaRoom(): TikiTakaRoom {
-        @Suppress("UNCHECKED_CAST")
-        val rawRows = (get("rowHeaders") as? List<Map<String, Any>>).orEmpty()
-        @Suppress("UNCHECKED_CAST")
-        val rawCols = (get("colHeaders") as? List<Map<String, Any>>).orEmpty()
-        @Suppress("UNCHECKED_CAST")
-        val rawCells = (get("cells") as? List<Map<String, Any>>).orEmpty()
+        val rawRows = (get("rowHeaders") as? List<*>)?.mapNotNull { it as? Map<*, *> }.orEmpty()
+        val rawCols = (get("colHeaders") as? List<*>)?.mapNotNull { it as? Map<*, *> }.orEmpty()
+        val rawCells = (get("cells") as? List<*>)?.map { it as? Map<*, *> }.orEmpty()
 
-        fun parseCriterion(map: Map<String, Any>): GridCriterion {
+        fun parseCriterion(map: Map<*, *>): GridCriterion {
             val typeStr = map["type"] as? String ?: CriterionType.CLUB.name
             val type = runCatching { CriterionType.valueOf(typeStr) }.getOrDefault(CriterionType.CLUB)
             val value = map["value"] as? String ?: ""
@@ -457,6 +555,14 @@ class TikiTakaOnlineRepository(
         const val STATUS_WAITING = "waiting"
         const val STATUS_PLAYING = "playing"
         const val STATUS_FINISHED = "finished"
+
+        fun deduplicateActiveInvites(
+            invites: List<GameInvite>,
+            nowMs: Long = System.currentTimeMillis()
+        ): List<GameInvite> = invites
+            .filterNot { it.isExpired(nowMs) }
+            .sortedByDescending { it.createdAtMs }
+            .distinctBy { "${it.fromUid}_${RoomCodeGenerator.normalize(it.roomCode)}" }
 
         private val WIN_LINES = listOf(
             Triple(0, 1, 2),

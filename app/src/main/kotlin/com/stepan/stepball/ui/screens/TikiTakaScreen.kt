@@ -532,7 +532,7 @@ fun TikiTakaScreen(
 
                             for (colIdx in 0 until 3) {
                                 val cellIndex = rowIdx * 3 + colIdx
-                                val cell = room.cells[cellIndex]
+                                val cell = room.cells.getOrNull(cellIndex) ?: TikiTakaCell()
                                 val canTap = isMyTurn && cell.mark.isBlank()
                                 TikiTakaGridCell(
                                     cell = cell,
@@ -636,7 +636,13 @@ fun TikiTakaScreen(
     // Player Search & Selection Bottom Sheet Dialog
     val selectedCell = activeCellIndex
     val activeEngine = engine
-    if (selectedCell != null && room != null && activeEngine != null) {
+    if (selectedCell != null &&
+        selectedCell in 0..8 &&
+        room != null &&
+        room.rowHeaders.size >= 3 &&
+        room.colHeaders.size >= 3 &&
+        activeEngine != null
+    ) {
         val rowCrit = room.rowHeaders[selectedCell / 3]
         val colCrit = room.colHeaders[selectedCell % 3]
         val usedNames = room.cells.mapNotNull { it.playerName.takeIf { n -> n.isNotBlank() } }.toSet()

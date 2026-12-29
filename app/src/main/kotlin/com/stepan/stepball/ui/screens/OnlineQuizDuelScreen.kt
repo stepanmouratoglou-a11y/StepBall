@@ -199,6 +199,7 @@ fun OnlineQuizDuelScreen(
     }
 
     val isHost = room.isHost(currentUid)
+    val totalQuestionsForMode = if (room.modeId == "mixed") 15 else 10
     val myFinished = if (isHost) room.hostFinished else room.guestFinished
     val myCorrect = if (isHost) room.hostCorrect else room.guestCorrect
     val myAnswered = if (isHost) room.hostAnswered else room.guestAnswered
@@ -279,7 +280,7 @@ fun OnlineQuizDuelScreen(
                                         color = Primary
                                     )
                                     LinearProgressIndicator(
-                                        progress = { (myAnswered / 10f).coerceIn(0f, 1f) },
+                                        progress = { (myAnswered / totalQuestionsForMode.toFloat()).coerceIn(0f, 1f) },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(top = 3.dp)
@@ -318,7 +319,7 @@ fun OnlineQuizDuelScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     LinearProgressIndicator(
-                                        progress = { (oppAnswered / 10f).coerceIn(0f, 1f) },
+                                        progress = { (oppAnswered / totalQuestionsForMode.toFloat()).coerceIn(0f, 1f) },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(top = 3.dp)
@@ -490,6 +491,14 @@ fun OnlineQuizDuelScreen(
                                 roundSeed = room.quizSeed,
                                 onProgressUpdate = onProgress
                             )
+                            "mixed" -> MixedQuizScreen(
+                                difficultyLabel = modeMeta?.difficultyLevel ?: "Hard",
+                                xpReward = modeMeta?.xpReward ?: 150,
+                                onFinish = onQuizFinish,
+                                onCloseClick = onForfeitClose,
+                                roundSeed = room.quizSeed,
+                                onProgressUpdate = onProgress
+                            )
                             else -> onLeaveRoom()
                         }
                     }
@@ -524,13 +533,13 @@ fun OnlineQuizDuelScreen(
                         ) {
                             CircularProgressIndicator(color = Primary)
                             Text(
-                                text = "You finished! $myCorrect / 10",
+                                text = "You finished! $myCorrect / $totalQuestionsForMode",
                                 style = HeadlineLgMobile,
                                 color = OnSurface,
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "Waiting for $oppName (Q$oppAnswered / 10 • $oppCorrect pts)...",
+                                text = "Waiting for $oppName (Q$oppAnswered / $totalQuestionsForMode • $oppCorrect pts)...",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = OnSurfaceVariant,
                                 textAlign = TextAlign.Center

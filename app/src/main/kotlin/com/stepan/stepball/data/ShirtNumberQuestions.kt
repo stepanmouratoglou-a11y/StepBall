@@ -141,14 +141,36 @@ private val shirtNumberEntries: List<ShirtNumberEntry> = listOf(
     ShirtNumberEntry("saka", "B. Saka", "SAKA", "Arsenal", "2022–23", 7, HomeKits.arsenal, listOf(77, 11, 87)),
     ShirtNumberEntry("palmer", "C. Palmer", "PALMER", "Chelsea", "2023–24", 20, HomeKits.chelsea, listOf(10, 80, 17)),
     ShirtNumberEntry("trent", "T. Alexander-Arnold", "T. ARNOLD", "Liverpool", "2018–19", 66, HomeKits.liverpool, listOf(2, 12, 26)),
-    ShirtNumberEntry("rice", "D. Rice", "RICE", "Arsenal", "2023–24", 41, HomeKits.arsenal, listOf(6, 4, 8))
+    ShirtNumberEntry("rice", "D. Rice", "RICE", "Arsenal", "2023–24", 41, HomeKits.arsenal, listOf(6, 4, 8)),
+
+    // 61–80: Additional iconic shirt numbers
+    ShirtNumberEntry("pedri", "Pedri", "PEDRI", "Barcelona", "2020–21", 16, HomeKits.barcelona, listOf(8, 6, 18, 21)),
+    ShirtNumberEntry("gavi", "Gavi", "GAVI", "Barcelona", "2021–22", 30, HomeKits.barcelona, listOf(6, 16, 28, 32)),
+    ShirtNumberEntry("musiala", "J. Musiala", "MUSIALA", "Bayern", "2022–23", 42, HomeKits.bayern, listOf(10, 24, 14, 27)),
+    ShirtNumberEntry("wirtz", "F. Wirtz", "WIRTZ", "Leverkusen", "2020–21", 27, HomeKits.leverkusen, listOf(10, 17, 23, 19)),
+    ShirtNumberEntry("valverde", "F. Valverde", "VALVERDE", "Real Madrid", "2021–22", 15, HomeKits.realMadridOrangeTrim, listOf(8, 16, 14, 6)),
+    ShirtNumberEntry("camavinga", "E. Camavinga", "CAMAVINGA", "Real Madrid", "2021–22", 25, HomeKits.realMadridOrangeTrim, listOf(6, 12, 18, 16)),
+    ShirtNumberEntry("busquets", "S. Busquets", "BUSQUETS", "Barcelona", "2008–09", 28, HomeKits.barcelonaHalved, listOf(5, 16, 4, 24)),
+    ShirtNumberEntry("puyol", "C. Puyol", "PUYOL", "Barcelona", "2008–09", 5, HomeKits.barcelonaHalved, listOf(3, 4, 2, 15)),
+    ShirtNumberEntry("terry", "J. Terry", "TERRY", "Chelsea", "2004–05", 26, HomeKits.chelsea, listOf(4, 5, 6, 24)),
+    ShirtNumberEntry("scholes", "P. Scholes", "SCHOLES", "Man United", "2007–08", 18, HomeKits.manUtd, listOf(8, 16, 22, 14)),
+    ShirtNumberEntry("giggs", "R. Giggs", "GIGGS", "Man United", "2007–08", 11, HomeKits.manUtd, listOf(7, 17, 14, 10)),
+    ShirtNumberEntry("vidic", "N. Vidić", "VIDIĆ", "Man United", "2007–08", 15, HomeKits.manUtd, listOf(5, 4, 6, 14)),
+    ShirtNumberEntry("ferdinand", "R. Ferdinand", "FERDINAND", "Man United", "2007–08", 5, HomeKits.manUtd, listOf(4, 6, 15, 3)),
+    ShirtNumberEntry("van_dijk", "V. van Dijk", "VIRGIL", "Liverpool", "2018–19", 4, HomeKits.liverpool, listOf(5, 6, 17, 2)),
+    ShirtNumberEntry("mane", "S. Mané", "MANÉ", "Liverpool", "2016–17", 19, HomeKits.liverpool, listOf(10, 11, 17, 7)),
+    ShirtNumberEntry("son", "Son H.M.", "SON", "Tottenham", "2018–19", 7, HomeKits.tottenham, listOf(11, 10, 9, 17)),
+    ShirtNumberEntry("muller", "T. Müller", "MÜLLER", "Bayern", "2012–13", 25, HomeKits.bayern, listOf(13, 10, 11, 23)),
+    ShirtNumberEntry("lahm", "P. Lahm", "LAHM", "Bayern", "2012–13", 21, HomeKits.bayern, listOf(16, 2, 3, 6)),
+    ShirtNumberEntry("schweinsteiger", "B. Schweinsteiger", "SCHWEINST.", "Bayern", "2012–13", 31, HomeKits.bayern, listOf(7, 8, 6, 13)),
+    ShirtNumberEntry("kvaratskhelia", "K. Kvaratskhelia", "KVARATSKHELIA", "Napoli", "2022–23", 77, HomeKits.napoli, listOf(7, 11, 10, 17))
 )
 
 private val commonSquadNumbers: List<Int> = listOf(
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
     11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
     21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
-    32, 37, 39, 41, 47, 66, 77, 80, 87, 99
+    31, 32, 37, 39, 41, 42, 47, 66, 77, 80, 87, 99
 )
 
 private fun buildNumberOptions(
@@ -158,20 +180,20 @@ private fun buildNumberOptions(
     val preferred = entry.plausibleDistractors
         .filter { it != entry.correctNumber }
         .distinct()
-    val distractors = if (preferred.size >= 3) {
-        preferred.shuffled(random).take(3)
-    } else {
-        val fallback = commonSquadNumbers
-            .filter { it != entry.correctNumber && it !in preferred }
-            .shuffled(random)
-            .take(3 - preferred.size)
-        preferred + fallback
-    }
+        .shuffled(random)
+    val randomCommon = commonSquadNumbers
+        .filter { it != entry.correctNumber && it !in preferred }
+        .shuffled(random)
+
+    // Mix plausible distractors with randomly sampled squad numbers so every session
+    // produces different wrong options in random order.
+    val candidatePool = (preferred + randomCommon.take(5)).distinct()
+    val distractors = candidatePool.shuffled(random).take(3)
     return (distractors + entry.correctNumber).shuffled(random)
 }
 
 /**
- * Builds all 60 shirt number questions with freshly shuffled options.
+ * Builds all 80 shirt number questions with freshly shuffled options.
  */
 fun generateShirtNumberQuestions(
     random: Random = Random(System.nanoTime())
@@ -213,7 +235,7 @@ fun generateShirtNumberRound(
         }
 
 /**
- * Returns the 60 shirt number questions with freshly randomized options on every access.
+ * Returns the 80 shirt number questions with freshly randomized options on every access.
  */
 val shirtNumberQuestions: List<ShirtNumberQuestion>
     get() = generateShirtNumberQuestions()

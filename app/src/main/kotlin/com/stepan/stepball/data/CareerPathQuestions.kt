@@ -699,8 +699,446 @@ private val careerPathQuestionEntries: List<CareerPathQuestionEntry> = listOf(
             CareerStop("Boca Juniors", "Argentina", "1995–97")
         ),
         correctPlayer = "Diego Maradona"
+    ),
+    CareerPathQuestionEntry(
+        id = "pogba",
+        stops = listOf(
+            CareerStop("Manchester United", "England", "2011–12"),
+            CareerStop("Juventus", "Italy", "2012–16"),
+            CareerStop("Manchester United", "England", "2016–22"),
+            CareerStop("Juventus", "Italy", "2022–24")
+        ),
+        correctPlayer = "Paul Pogba"
+    ),
+    CareerPathQuestionEntry(
+        id = "kante",
+        stops = listOf(
+            CareerStop("US Boulogne", "France", "2012–13"),
+            CareerStop("SM Caen", "France", "2013–15"),
+            CareerStop("Leicester City", "England", "2015–16"),
+            CareerStop("Chelsea", "England", "2016–23"),
+            CareerStop("Al-Ittihad", "Saudi Arabia", "2023–Now")
+        ),
+        correctPlayer = "N'Golo Kanté"
+    ),
+    CareerPathQuestionEntry(
+        id = "tevez",
+        stops = listOf(
+            CareerStop("Boca Juniors", "Argentina", "2001–04"),
+            CareerStop("Corinthians", "Brazil", "2005–06"),
+            CareerStop("West Ham United", "England", "2006–07"),
+            CareerStop("Manchester United", "England", "2007–09"),
+            CareerStop("Manchester City", "England", "2009–13"),
+            CareerStop("Juventus", "Italy", "2013–15"),
+            CareerStop("Boca Juniors", "Argentina", "2015–21")
+        ),
+        correctPlayer = "Carlos Tevez"
+    ),
+    CareerPathQuestionEntry(
+        id = "giroud",
+        stops = listOf(
+            CareerStop("Montpellier HSC", "France", "2010–12"),
+            CareerStop("Arsenal", "England", "2012–18"),
+            CareerStop("Chelsea", "England", "2018–21"),
+            CareerStop("AC Milan", "Italy", "2021–24"),
+            CareerStop("LAFC", "United States", "2024–25"),
+            CareerStop("Lille OSC", "France", "2025–Now")
+        ),
+        correctPlayer = "Olivier Giroud"
+    ),
+    CareerPathQuestionEntry(
+        id = "thiago_silva",
+        stops = listOf(
+            CareerStop("Fluminense", "Brazil", "2006–08"),
+            CareerStop("AC Milan", "Italy", "2009–12"),
+            CareerStop("Paris Saint-Germain", "France", "2012–20"),
+            CareerStop("Chelsea", "England", "2020–24"),
+            CareerStop("Fluminense", "Brazil", "2024–Now")
+        ),
+        correctPlayer = "Thiago Silva"
+    ),
+    CareerPathQuestionEntry(
+        id = "dani_alves",
+        stops = listOf(
+            CareerStop("Sevilla FC", "Spain", "2002–08"),
+            CareerStop("FC Barcelona", "Spain", "2008–16"),
+            CareerStop("Juventus", "Italy", "2016–17"),
+            CareerStop("Paris Saint-Germain", "France", "2017–19"),
+            CareerStop("São Paulo", "Brazil", "2019–21"),
+            CareerStop("FC Barcelona", "Spain", "2021–22")
+        ),
+        correctPlayer = "Dani Alves"
+    ),
+    CareerPathQuestionEntry(
+        id = "alaba",
+        stops = listOf(
+            CareerStop("Bayern Munich", "Germany", "2010–11"),
+            CareerStop("TSG Hoffenheim", "Germany", "2011"),
+            CareerStop("Bayern Munich", "Germany", "2011–21"),
+            CareerStop("Real Madrid", "Spain", "2021–Now")
+        ),
+        correctPlayer = "David Alaba"
+    ),
+    CareerPathQuestionEntry(
+        id = "varane",
+        stops = listOf(
+            CareerStop("RC Lens", "France", "2010–11"),
+            CareerStop("Real Madrid", "Spain", "2011–21"),
+            CareerStop("Manchester United", "England", "2021–24"),
+            CareerStop("Como", "Italy", "2024")
+        ),
+        correctPlayer = "Raphaël Varane"
+    ),
+    CareerPathQuestionEntry(
+        id = "casemiro",
+        stops = listOf(
+            CareerStop("São Paulo", "Brazil", "2010–13"),
+            CareerStop("Real Madrid", "Spain", "2013–14"),
+            CareerStop("FC Porto", "Portugal", "2014–15"),
+            CareerStop("Real Madrid", "Spain", "2015–22"),
+            CareerStop("Manchester United", "England", "2022–26"),
+            CareerStop("Inter Miami", "United States", "2026–Now")
+        ),
+        correctPlayer = "Casemiro"
+    ),
+    CareerPathQuestionEntry(
+        id = "rodri",
+        stops = listOf(
+            CareerStop("Villarreal CF", "Spain", "2015–18"),
+            CareerStop("Atlético Madrid", "Spain", "2018–19"),
+            CareerStop("Manchester City", "England", "2019–26"),
+            CareerStop("FC Barcelona", "Spain", "2026–Now")
+        ),
+        correctPlayer = "Rodri"
+    ),
+    CareerPathQuestionEntry(
+        id = "bruno_fernandes",
+        stops = listOf(
+            CareerStop("Udinese", "Italy", "2013–16"),
+            CareerStop("Sampdoria", "Italy", "2016–17"),
+            CareerStop("Sporting CP", "Portugal", "2017–20"),
+            CareerStop("Manchester United", "England", "2020–Now")
+        ),
+        correctPlayer = "Bruno Fernandes"
+    ),
+    CareerPathQuestionEntry(
+        id = "bernardo_silva",
+        stops = listOf(
+            CareerStop("SL Benfica", "Portugal", "2013–14"),
+            CareerStop("AS Monaco", "France", "2014–17"),
+            CareerStop("Manchester City", "England", "2017–26"),
+            CareerStop("Real Madrid", "Spain", "2026–Now")
+        ),
+        correctPlayer = "Bernardo Silva"
+    ),
+    CareerPathQuestionEntry(
+        id = "odegaard",
+        stops = listOf(
+            CareerStop("Strømsgodset", "Norway", "2014"),
+            CareerStop("Real Madrid", "Spain", "2015–17"),
+            CareerStop("SC Heerenveen", "Netherlands", "2017–18"),
+            CareerStop("Vitesse", "Netherlands", "2018–19"),
+            CareerStop("Real Sociedad", "Spain", "2019–20"),
+            CareerStop("Arsenal", "England", "2021–Now")
+        ),
+        correctPlayer = "Martin Ødegaard"
+    ),
+    CareerPathQuestionEntry(
+        id = "aubameyang",
+        stops = listOf(
+            CareerStop("AS Saint-Étienne", "France", "2011–13"),
+            CareerStop("Borussia Dortmund", "Germany", "2013–18"),
+            CareerStop("Arsenal", "England", "2018–22"),
+            CareerStop("FC Barcelona", "Spain", "2022"),
+            CareerStop("Chelsea", "England", "2022–23"),
+            CareerStop("Olympique de Marseille", "France", "2023–24")
+        ),
+        correctPlayer = "Pierre-Emerick Aubameyang"
+    ),
+    CareerPathQuestionEntry(
+        id = "sterling",
+        stops = listOf(
+            CareerStop("Liverpool", "England", "2012–15"),
+            CareerStop("Manchester City", "England", "2015–22"),
+            CareerStop("Chelsea", "England", "2022–24"),
+            CareerStop("Arsenal", "England", "2024–25"),
+            CareerStop("Feyenoord", "Netherlands", "2026")
+        ),
+        correctPlayer = "Raheem Sterling"
+    ),
+    CareerPathQuestionEntry(
+        id = "mahrez",
+        stops = listOf(
+            CareerStop("Le Havre AC", "France", "2011–14"),
+            CareerStop("Leicester City", "England", "2014–18"),
+            CareerStop("Manchester City", "England", "2018–23"),
+            CareerStop("Al-Ahli", "Saudi Arabia", "2023–Now")
+        ),
+        correctPlayer = "Riyad Mahrez"
+    ),
+    CareerPathQuestionEntry(
+        id = "higuain",
+        stops = listOf(
+            CareerStop("River Plate", "Argentina", "2005–06"),
+            CareerStop("Real Madrid", "Spain", "2007–13"),
+            CareerStop("Napoli", "Italy", "2013–16"),
+            CareerStop("Juventus", "Italy", "2016–18"),
+            CareerStop("AC Milan", "Italy", "2018–19"),
+            CareerStop("Chelsea", "England", "2019"),
+            CareerStop("Inter Miami", "United States", "2020–22")
+        ),
+        correctPlayer = "Gonzalo Higuaín"
+    ),
+    CareerPathQuestionEntry(
+        id = "falcao",
+        stops = listOf(
+            CareerStop("River Plate", "Argentina", "2005–09"),
+            CareerStop("FC Porto", "Portugal", "2009–11"),
+            CareerStop("Atlético Madrid", "Spain", "2011–13"),
+            CareerStop("AS Monaco", "France", "2013–14"),
+            CareerStop("Manchester United", "England", "2014–15"),
+            CareerStop("Chelsea", "England", "2015–16"),
+            CareerStop("Galatasaray", "Turkey", "2019–21")
+        ),
+        correctPlayer = "Radamel Falcao"
+    ),
+    CareerPathQuestionEntry(
+        id = "james_rodriguez",
+        stops = listOf(
+            CareerStop("FC Porto", "Portugal", "2010–13"),
+            CareerStop("AS Monaco", "France", "2013–14"),
+            CareerStop("Real Madrid", "Spain", "2014–17"),
+            CareerStop("Bayern Munich", "Germany", "2017–19"),
+            CareerStop("Everton", "England", "2020–21"),
+            CareerStop("São Paulo", "Brazil", "2023–24")
+        ),
+        correctPlayer = "James Rodríguez"
+    ),
+    CareerPathQuestionEntry(
+        id = "alexis_sanchez",
+        stops = listOf(
+            CareerStop("Udinese", "Italy", "2008–11"),
+            CareerStop("FC Barcelona", "Spain", "2011–14"),
+            CareerStop("Arsenal", "England", "2014–18"),
+            CareerStop("Manchester United", "England", "2018–19"),
+            CareerStop("Inter Milan", "Italy", "2019–22"),
+            CareerStop("Olympique de Marseille", "France", "2022–23")
+        ),
+        correctPlayer = "Alexis Sánchez"
+    ),
+    CareerPathQuestionEntry(
+        id = "vidal",
+        stops = listOf(
+            CareerStop("Bayer Leverkusen", "Germany", "2007–11"),
+            CareerStop("Juventus", "Italy", "2011–15"),
+            CareerStop("Bayern Munich", "Germany", "2015–18"),
+            CareerStop("FC Barcelona", "Spain", "2018–20"),
+            CareerStop("Inter Milan", "Italy", "2020–22"),
+            CareerStop("Flamengo", "Brazil", "2022–23")
+        ),
+        correctPlayer = "Arturo Vidal"
+    ),
+    CareerPathQuestionEntry(
+        id = "rakitic",
+        stops = listOf(
+            CareerStop("FC Basel", "Switzerland", "2005–07"),
+            CareerStop("Schalke 04", "Germany", "2007–11"),
+            CareerStop("Sevilla FC", "Spain", "2011–14"),
+            CareerStop("FC Barcelona", "Spain", "2014–20"),
+            CareerStop("Sevilla FC", "Spain", "2020–24"),
+            CareerStop("Hajduk Split", "Croatia", "2024–25")
+        ),
+        correctPlayer = "Ivan Rakitić"
+    ),
+    CareerPathQuestionEntry(
+        id = "gundogan",
+        stops = listOf(
+            CareerStop("1. FC Nürnberg", "Germany", "2009–11"),
+            CareerStop("Borussia Dortmund", "Germany", "2011–16"),
+            CareerStop("Manchester City", "England", "2016–23"),
+            CareerStop("FC Barcelona", "Spain", "2023–24"),
+            CareerStop("Manchester City", "England", "2024–25"),
+            CareerStop("Galatasaray", "Turkey", "2025–Now")
+        ),
+        correctPlayer = "İlkay Gündoğan"
+    ),
+    CareerPathQuestionEntry(
+        id = "thiago_alcantara",
+        stops = listOf(
+            CareerStop("FC Barcelona", "Spain", "2009–13"),
+            CareerStop("Bayern Munich", "Germany", "2013–20"),
+            CareerStop("Liverpool", "England", "2020–24")
+        ),
+        correctPlayer = "Thiago Alcântara"
+    ),
+    CareerPathQuestionEntry(
+        id = "kovacic",
+        stops = listOf(
+            CareerStop("Dinamo Zagreb", "Croatia", "2010–13"),
+            CareerStop("Inter Milan", "Italy", "2013–15"),
+            CareerStop("Real Madrid", "Spain", "2015–18"),
+            CareerStop("Chelsea", "England", "2018–23"),
+            CareerStop("Manchester City", "England", "2023–Now")
+        ),
+        correctPlayer = "Mateo Kovačić"
+    ),
+    CareerPathQuestionEntry(
+        id = "rudiger",
+        stops = listOf(
+            CareerStop("VfB Stuttgart", "Germany", "2011–15"),
+            CareerStop("AS Roma", "Italy", "2015–17"),
+            CareerStop("Chelsea", "England", "2017–22"),
+            CareerStop("Real Madrid", "Spain", "2022–Now")
+        ),
+        correctPlayer = "Antonio Rüdiger"
+    ),
+    CareerPathQuestionEntry(
+        id = "de_ligt",
+        stops = listOf(
+            CareerStop("Ajax", "Netherlands", "2016–19"),
+            CareerStop("Juventus", "Italy", "2019–22"),
+            CareerStop("Bayern Munich", "Germany", "2022–24"),
+            CareerStop("Manchester United", "England", "2024–Now")
+        ),
+        correctPlayer = "Matthijs de Ligt"
+    ),
+    CareerPathQuestionEntry(
+        id = "frenkie_de_jong",
+        stops = listOf(
+            CareerStop("Willem II", "Netherlands", "2015"),
+            CareerStop("Ajax", "Netherlands", "2016–19"),
+            CareerStop("FC Barcelona", "Spain", "2019–Now")
+        ),
+        correctPlayer = "Frenkie de Jong"
+    ),
+    CareerPathQuestionEntry(
+        id = "son",
+        stops = listOf(
+            CareerStop("Hamburger SV", "Germany", "2010–13"),
+            CareerStop("Bayer Leverkusen", "Germany", "2013–15"),
+            CareerStop("Tottenham Hotspur", "England", "2015–25"),
+            CareerStop("LAFC", "United States", "2025–Now")
+        ),
+        correctPlayer = "Son Heung-min"
+    ),
+    CareerPathQuestionEntry(
+        id = "coman",
+        stops = listOf(
+            CareerStop("Paris Saint-Germain", "France", "2013–14"),
+            CareerStop("Juventus", "Italy", "2014–15"),
+            CareerStop("Bayern Munich", "Germany", "2015–25"),
+            CareerStop("Al-Nassr", "Saudi Arabia", "2025–Now")
+        ),
+        correctPlayer = "Kingsley Coman"
+    ),
+    CareerPathQuestionEntry(
+        id = "sane",
+        stops = listOf(
+            CareerStop("Schalke 04", "Germany", "2014–16"),
+            CareerStop("Manchester City", "England", "2016–20"),
+            CareerStop("Bayern Munich", "Germany", "2020–25"),
+            CareerStop("Galatasaray", "Turkey", "2025–Now")
+        ),
+        correctPlayer = "Leroy Sané"
+    ),
+    CareerPathQuestionEntry(
+        id = "coutinho",
+        stops = listOf(
+            CareerStop("Inter Milan", "Italy", "2010–13"),
+            CareerStop("Liverpool", "England", "2013–18"),
+            CareerStop("FC Barcelona", "Spain", "2018–19"),
+            CareerStop("Bayern Munich", "Germany", "2019–20"),
+            CareerStop("Aston Villa", "England", "2022–24")
+        ),
+        correctPlayer = "Philippe Coutinho"
+    ),
+    CareerPathQuestionEntry(
+        id = "diego_costa",
+        stops = listOf(
+            CareerStop("Atlético Madrid", "Spain", "2010–14"),
+            CareerStop("Chelsea", "England", "2014–17"),
+            CareerStop("Atlético Madrid", "Spain", "2018–20"),
+            CareerStop("Atlético Mineiro", "Brazil", "2021"),
+            CareerStop("Wolverhampton Wanderers", "England", "2022–23")
+        ),
+        correctPlayer = "Diego Costa"
+    ),
+    CareerPathQuestionEntry(
+        id = "dzeko",
+        stops = listOf(
+            CareerStop("VfL Wolfsburg", "Germany", "2007–11"),
+            CareerStop("Manchester City", "England", "2011–15"),
+            CareerStop("AS Roma", "Italy", "2015–21"),
+            CareerStop("Inter Milan", "Italy", "2021–23"),
+            CareerStop("Fenerbahçe", "Turkey", "2023–25"),
+            CareerStop("Fiorentina", "Italy", "2025–26"),
+            CareerStop("Schalke 04", "Germany", "2026–Now")
+        ),
+        correctPlayer = "Edin Džeko"
+    ),
+    CareerPathQuestionEntry(
+        id = "perisic",
+        stops = listOf(
+            CareerStop("Club Brugge", "Belgium", "2009–11"),
+            CareerStop("Borussia Dortmund", "Germany", "2011–13"),
+            CareerStop("VfL Wolfsburg", "Germany", "2013–15"),
+            CareerStop("Inter Milan", "Italy", "2015–19"),
+            CareerStop("Bayern Munich", "Germany", "2019–20"),
+            CareerStop("Tottenham Hotspur", "England", "2022–24"),
+            CareerStop("PSV Eindhoven", "Netherlands", "2024–Now")
+        ),
+        correctPlayer = "Ivan Perišić"
+    ),
+    CareerPathQuestionEntry(
+        id = "mandzukic",
+        stops = listOf(
+            CareerStop("Dinamo Zagreb", "Croatia", "2007–10"),
+            CareerStop("VfL Wolfsburg", "Germany", "2010–12"),
+            CareerStop("Bayern Munich", "Germany", "2012–14"),
+            CareerStop("Atlético Madrid", "Spain", "2014–15"),
+            CareerStop("Juventus", "Italy", "2015–19"),
+            CareerStop("AC Milan", "Italy", "2021")
+        ),
+        correctPlayer = "Mario Mandžukić"
+    ),
+    CareerPathQuestionEntry(
+        id = "alisson",
+        stops = listOf(
+            CareerStop("Internacional", "Brazil", "2013–16"),
+            CareerStop("AS Roma", "Italy", "2016–18"),
+            CareerStop("Liverpool", "England", "2018–Now")
+        ),
+        correctPlayer = "Alisson Becker"
+    ),
+    CareerPathQuestionEntry(
+        id = "donnarumma",
+        stops = listOf(
+            CareerStop("AC Milan", "Italy", "2015–21"),
+            CareerStop("Paris Saint-Germain", "France", "2021–25"),
+            CareerStop("Manchester City", "England", "2025–Now")
+        ),
+        correctPlayer = "Gianluigi Donnarumma"
+    ),
+    CareerPathQuestionEntry(
+        id = "cech",
+        stops = listOf(
+            CareerStop("Sparta Prague", "Czech Republic", "2001–02"),
+            CareerStop("Stade Rennais", "France", "2002–04"),
+            CareerStop("Chelsea", "England", "2004–15"),
+            CareerStop("Arsenal", "England", "2015–19")
+        ),
+        correctPlayer = "Petr Čech"
+    ),
+    CareerPathQuestionEntry(
+        id = "van_der_sar",
+        stops = listOf(
+            CareerStop("Ajax", "Netherlands", "1990–99"),
+            CareerStop("Juventus", "Italy", "1999–2001"),
+            CareerStop("Fulham", "England", "2001–05"),
+            CareerStop("Manchester United", "England", "2005–11")
+        ),
+        correctPlayer = "Edwin van der Sar"
     )
-    // Will Add more players here
 )
 
 /**

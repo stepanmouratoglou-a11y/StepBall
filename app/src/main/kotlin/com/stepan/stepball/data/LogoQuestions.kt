@@ -259,7 +259,7 @@ val clubPool: List<String> =
 
 private fun buildOptions(correctClub: String, random: Random = Random.Default): List<String> {
     val distractors = clubPool
-        .filter { it != correctClub }
+        .filter { !it.equals(correctClub, ignoreCase = true) }
         .shuffled(random)
         .take(3)
     return (distractors + correctClub).shuffled(random)

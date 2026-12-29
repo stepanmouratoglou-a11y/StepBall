@@ -38,6 +38,11 @@ private object XiKits {
     val juventusStripes = JerseyStyle(0xFF111111, 0xFFFFFFFF, 0xFFD4AF37, 0xFFFFFFFF, JerseyPattern.VERTICAL_STRIPES)
     val interStripes = JerseyStyle(0xFF010E80, 0xFF111111, 0xFFD4AF37, 0xFFFFFFFF, JerseyPattern.VERTICAL_STRIPES)
     val tottenhamWhite = JerseyStyle(0xFFF7F7F7, 0xFFF7F7F7, 0xFF132257, 0xFF132257, JerseyPattern.SOLID)
+    val manUtdRed = JerseyStyle(0xFFDA291C, 0xFFDA291C, 0xFFFFFFFF, 0xFFFFFFFF, JerseyPattern.SOLID)
+    val acMilanStripes = JerseyStyle(0xFFFB090B, 0xFF111111, 0xFFFFFFFF, 0xFFFFFFFF, JerseyPattern.VERTICAL_STRIPES)
+    val dortmundYellow = JerseyStyle(0xFFFDE100, 0xFFFDE100, 0xFF111111, 0xFF111111, JerseyPattern.SOLID)
+    val romaBurgundy = JerseyStyle(0xFF8E1F2F, 0xFF8E1F2F, 0xFFF0BC42, 0xFFF0BC42, JerseyPattern.SOLID)
+    val monacoSash = JerseyStyle(0xFFE2001A, 0xFFFFFFFF, 0xFFD4AF37, 0xFF1F1B1A, JerseyPattern.DIAGONAL_SASH)
 
     // National team home kits
     val argentinaStripes = JerseyStyle(0xFF75AADB, 0xFFFFFFFF, 0xFFD4AF37, 0xFF1F1B1A, JerseyPattern.VERTICAL_STRIPES)
@@ -51,6 +56,8 @@ private object XiKits {
     val croatiaCheckers = JerseyStyle(0xFFE41B17, 0xFFFFFFFF, 0xFF0038A8, 0xFF1F1B1A, JerseyPattern.HALVED)
     val englandWhite = JerseyStyle(0xFFF7F7F7, 0xFFF7F7F7, 0xFF1D2951, 0xFF1D2951, JerseyPattern.SOLID)
     val colombiaYellow = JerseyStyle(0xFFFCD116, 0xFFFCD116, 0xFF003893, 0xFF1F1B1A, JerseyPattern.SOLID)
+    val netherlandsOrange = JerseyStyle(0xFFFF6600, 0xFFFF6600, 0xFF111111, 0xFFFFFFFF, JerseyPattern.SOLID)
+    val uruguaySky = JerseyStyle(0xFF5FA8D3, 0xFF5FA8D3, 0xFF111111, 0xFFFFFFFF, JerseyPattern.SOLID)
 }
 
 private fun p(name: String, number: Int, missing: Boolean = false) =
@@ -653,15 +660,610 @@ private val missingXiEntries: List<MissingXiEntry> = listOf(
             listOf(p("G. Jesus", 9), p("Coutinho", 11), p("Everton", 19)),
             listOf(p("Firmino", 20))
         ),
-        distractors = listOf("Allan", "Fernandinho", "Paquetá"),
+        distractors = listOf("Allan", "Fernandinho", "Paquetá", "Fabinho", "Willian"),
         outfieldKit = XiKits.brazilYellow,
         goalkeeperKit = XiKits.gkBlack
+    ),
+
+    // =========================================================================
+    // 8 ADDITIONAL CHAMPIONS LEAGUE FINALS
+    // =========================================================================
+    MissingXiEntry(
+        id = "ucl_2016_madrid",
+        competitionBadge = "UCL Final • 2015–16",
+        matchTitle = "Real Madrid 1–1 Atlético Madrid",
+        subtitle = "Guess the missing starter in Real Madrid's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("Navas", 1)),
+            listOf(p("Carvajal", 15), p("Pepe", 3), p("Ramos", 4), p("Marcelo", 12)),
+            listOf(p("Modrić", 19), p("Casemiro", 14, missing = true), p("Kroos", 8)),
+            listOf(p("Bale", 11), p("Benzema", 9), p("Ronaldo", 7))
+        ),
+        distractors = listOf("Isco", "James", "Kovačić", "Vázquez", "Danilo"),
+        outfieldKit = XiKits.realMadridWhiteBlack,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+    MissingXiEntry(
+        id = "ucl_2009_barcelona",
+        competitionBadge = "UCL Final • 2008–09",
+        matchTitle = "FC Barcelona 2–0 Man United",
+        subtitle = "Guess the missing starter in Barcelona's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("Valdés", 1)),
+            listOf(p("Puyol", 5), p("Touré", 24, missing = true), p("Piqué", 3), p("Sylvinho", 16)),
+            listOf(p("Xavi", 6), p("Busquets", 28), p("Iniesta", 8)),
+            listOf(p("Messi", 10), p("Eto'o", 9), p("Henry", 14))
+        ),
+        distractors = listOf("Márquez", "Abidal", "Keita", "Cáceres", "Alves"),
+        outfieldKit = XiKits.barcelonaStripes,
+        goalkeeperKit = XiKits.gkBlack
+    ),
+    MissingXiEntry(
+        id = "ucl_2008_manutd",
+        competitionBadge = "UCL Final • 2007–08",
+        matchTitle = "Man United 1–1 Chelsea",
+        subtitle = "Guess the missing starter in Man United's 4-4-2 XI",
+        rows = listOf(
+            listOf(p("Van der Sar", 1)),
+            listOf(p("Brown", 6), p("Ferdinand", 5), p("Vidić", 15), p("Evra", 3)),
+            listOf(p("Hargreaves", 4, missing = true), p("Scholes", 18), p("Carrick", 16), p("Ronaldo", 7)),
+            listOf(p("Rooney", 10), p("Tevez", 32))
+        ),
+        distractors = listOf("Giggs", "Nani", "Anderson", "Park", "Fletcher"),
+        outfieldKit = XiKits.manUtdRed,
+        goalkeeperKit = XiKits.gkBlack
+    ),
+    MissingXiEntry(
+        id = "ucl_2007_milan",
+        competitionBadge = "UCL Final • 2006–07",
+        matchTitle = "AC Milan 2–1 Liverpool",
+        subtitle = "Guess the missing starter in AC Milan's 4-3-2-1 XI",
+        rows = listOf(
+            listOf(p("Dida", 1)),
+            listOf(p("Oddo", 44), p("Nesta", 13), p("Maldini", 3), p("Jankulovski", 18)),
+            listOf(p("Gattuso", 8), p("Pirlo", 21), p("Ambrosini", 23, missing = true)),
+            listOf(p("Seedorf", 10), p("Kaká", 22)),
+            listOf(p("Inzaghi", 9))
+        ),
+        distractors = listOf("Brocchi", "Gourcuff", "Kaladze", "Cafu", "Gilardino"),
+        outfieldKit = XiKits.acMilanStripes,
+        goalkeeperKit = XiKits.gkAmber
+    ),
+    MissingXiEntry(
+        id = "ucl_2006_barcelona",
+        competitionBadge = "UCL Final • 2005–06",
+        matchTitle = "FC Barcelona 2–1 Arsenal",
+        subtitle = "Guess the missing starter in Barcelona's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("Valdés", 1)),
+            listOf(p("Oleguer", 23), p("Márquez", 4), p("Puyol", 5), p("Van Bronck.", 12)),
+            listOf(p("Edmílson", 15, missing = true), p("Deco", 20), p("Van Bommel", 17)),
+            listOf(p("Giuly", 8), p("Eto'o", 9), p("Ronaldinho", 10))
+        ),
+        distractors = listOf("Iniesta", "Xavi", "Motta", "Larsson", "Belletti"),
+        outfieldKit = XiKits.barcelonaStripes,
+        goalkeeperKit = XiKits.gkYellow
+    ),
+    MissingXiEntry(
+        id = "ucl_2005_liverpool",
+        competitionBadge = "UCL Final • 2004–05",
+        matchTitle = "AC Milan 3–3 Liverpool",
+        subtitle = "Guess the missing starter in Liverpool's 4-4-1-1 XI",
+        rows = listOf(
+            listOf(p("Dudek", 1)),
+            listOf(p("Finnan", 3), p("Carragher", 23), p("Hyypiä", 4), p("Traoré", 21)),
+            listOf(p("L. García", 10), p("Gerrard", 8), p("X. Alonso", 14), p("Riise", 6)),
+            listOf(p("Kewell", 7, missing = true)),
+            listOf(p("Baroš", 5))
+        ),
+        distractors = listOf("Šmicer", "Hamann", "Cissé", "Bišćan", "Warnock"),
+        outfieldKit = XiKits.liverpoolRed,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+    MissingXiEntry(
+        id = "ucl_2023_inter",
+        competitionBadge = "UCL Final • 2022–23",
+        matchTitle = "Man City 1–0 Inter Milan",
+        subtitle = "Guess the missing starter in Inter's 3-5-2 XI",
+        rows = listOf(
+            listOf(p("Onana", 24)),
+            listOf(p("Darmian", 36), p("Acerbi", 15), p("Bastoni", 95)),
+            listOf(p("Dumfries", 2), p("Barella", 23), p("Brozović", 77), p("Çalhanoğlu", 20), p("Dimarco", 32)),
+            listOf(p("Džeko", 9, missing = true), p("Lautaro", 10))
+        ),
+        distractors = listOf("Lukaku", "Correa", "Mkhitaryan", "Gosens", "Škriniar"),
+        outfieldKit = XiKits.interStripes,
+        goalkeeperKit = XiKits.gkYellow
+    ),
+    MissingXiEntry(
+        id = "ucl_2024_dortmund",
+        competitionBadge = "UCL Final • 2023–24",
+        matchTitle = "Borussia Dortmund 0–2 Real Madrid",
+        subtitle = "Guess the missing starter in Dortmund's 4-2-3-1 XI",
+        rows = listOf(
+            listOf(p("Kobel", 1)),
+            listOf(p("Ryerson", 26), p("Hummels", 15), p("Schlotterb.", 4), p("Maatsen", 22)),
+            listOf(p("Can", 23), p("Sabitzer", 20, missing = true)),
+            listOf(p("Sancho", 10), p("Brandt", 19), p("Adeyemi", 27)),
+            listOf(p("Füllkrug", 14))
+        ),
+        distractors = listOf("Reus", "Malen", "Özcan", "Nmecha", "Haller"),
+        outfieldKit = XiKits.dortmundYellow,
+        goalkeeperKit = XiKits.gkPurple
+    ),
+
+    // =========================================================================
+    // 10 ADDITIONAL CHAMPIONS LEAGUE SEMI-FINALS
+    // =========================================================================
+    MissingXiEntry(
+        id = "ucl_sf_2025_inter",
+        competitionBadge = "UCL Semi-Final • 2024–25",
+        matchTitle = "Inter Milan 4–3 FC Barcelona",
+        subtitle = "Guess the missing starter in Inter's 3-5-2 XI",
+        rows = listOf(
+            listOf(p("Sommer", 1)),
+            listOf(p("Bisseck", 31), p("Acerbi", 15), p("Bastoni", 95)),
+            listOf(p("Dumfries", 2), p("Barella", 23), p("Çalhanoğlu", 20), p("Mkhitaryan", 22, missing = true), p("Dimarco", 32)),
+            listOf(p("Lautaro", 10), p("Thuram", 9))
+        ),
+        distractors = listOf("Frattesi", "Zieliński", "Asllani", "Darmian", "Taremi"),
+        outfieldKit = XiKits.interStripes,
+        goalkeeperKit = XiKits.gkYellow
+    ),
+    MissingXiEntry(
+        id = "ucl_sf_2024_madrid",
+        competitionBadge = "UCL Semi-Final • 2023–24",
+        matchTitle = "Real Madrid 2–1 Bayern Munich",
+        subtitle = "Guess the missing starter in Real Madrid's 4-3-1-2 XI",
+        rows = listOf(
+            listOf(p("Lunin", 13, missing = true)),
+            listOf(p("Carvajal", 2), p("Rüdiger", 22), p("Nacho", 6), p("Mendy", 23)),
+            listOf(p("Valverde", 15), p("Tchouaméni", 18), p("Kroos", 8)),
+            listOf(p("Bellingham", 5)),
+            listOf(p("Rodrygo", 11), p("Vinícius", 7))
+        ),
+        distractors = listOf("Courtois", "Kepa", "Navas", "Casillas", "Alisson"),
+        outfieldKit = XiKits.realMadridWhiteGold,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+    MissingXiEntry(
+        id = "ucl_sf_2023_mancity",
+        competitionBadge = "UCL Semi-Final • 2022–23",
+        matchTitle = "Man City 4–0 Real Madrid",
+        subtitle = "Guess the missing starter in Man City's 3-2-4-1 XI",
+        rows = listOf(
+            listOf(p("Ederson", 31)),
+            listOf(p("Walker", 2), p("Dias", 3), p("Akanji", 25, missing = true)),
+            listOf(p("Stones", 5), p("Rodri", 16)),
+            listOf(p("Bernardo", 20), p("De Bruyne", 17), p("Gündoğan", 8), p("Grealish", 10)),
+            listOf(p("Haaland", 9))
+        ),
+        distractors = listOf("Aké", "Laporte", "Cancelo", "Lewis", "Foden"),
+        outfieldKit = XiKits.manCitySky,
+        goalkeeperKit = XiKits.gkBlack
+    ),
+    MissingXiEntry(
+        id = "ucl_sf_2022_madrid",
+        competitionBadge = "UCL Semi-Final • 2021–22",
+        matchTitle = "Real Madrid 3–1 Man City",
+        subtitle = "Guess the missing starter in Real Madrid's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("Courtois", 1)),
+            listOf(p("Carvajal", 2), p("Militão", 3), p("Nacho", 6, missing = true), p("Mendy", 23)),
+            listOf(p("Modrić", 10), p("Casemiro", 14), p("Kroos", 8)),
+            listOf(p("Valverde", 15), p("Benzema", 9), p("Vinícius", 20))
+        ),
+        distractors = listOf("Alaba", "Vallejo", "Marcelo", "Camavinga", "Rodrygo"),
+        outfieldKit = XiKits.realMadridWhiteOrange,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+    MissingXiEntry(
+        id = "ucl_sf_2021_chelsea",
+        competitionBadge = "UCL Semi-Final • 2020–21",
+        matchTitle = "Chelsea 2–0 Real Madrid",
+        subtitle = "Guess the missing starter in Chelsea's 3-4-2-1 XI",
+        rows = listOf(
+            listOf(p("Mendy", 16)),
+            listOf(p("Christensen", 4, missing = true), p("T. Silva", 6), p("Rüdiger", 2)),
+            listOf(p("Azpilicueta", 28), p("Jorginho", 5), p("Kanté", 7), p("Chilwell", 21)),
+            listOf(p("Mount", 19), p("Havertz", 29)),
+            listOf(p("Werner", 11))
+        ),
+        distractors = listOf("Zouma", "James", "Alonso", "Pulisic", "Ziyech"),
+        outfieldKit = XiKits.chelseaBlue,
+        goalkeeperKit = XiKits.gkYellow
+    ),
+    MissingXiEntry(
+        id = "ucl_sf_2020_psg",
+        competitionBadge = "UCL Semi-Final • 2019–20",
+        matchTitle = "RB Leipzig 0–3 PSG",
+        subtitle = "Guess the missing starter in PSG's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("Rico", 16)),
+            listOf(p("Kehrer", 4), p("T. Silva", 2), p("Kimpembe", 3), p("Bernat", 14)),
+            listOf(p("Herrera", 21), p("Marquinhos", 5), p("Paredes", 8, missing = true)),
+            listOf(p("Di María", 11), p("Mbappé", 7), p("Neymar", 10))
+        ),
+        distractors = listOf("Verratti", "Gueye", "Draxler", "Sarabia", "Icardi"),
+        outfieldKit = XiKits.psgHechter,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+    MissingXiEntry(
+        id = "ucl_sf_2018_roma",
+        competitionBadge = "UCL Semi-Final • 2017–18",
+        matchTitle = "AS Roma 4–2 Liverpool",
+        subtitle = "Guess the missing starter in Roma's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("Alisson", 1)),
+            listOf(p("Florenzi", 24), p("Manolas", 44), p("Fazio", 20), p("Kolarov", 11)),
+            listOf(p("Pellegrini", 7), p("De Rossi", 16), p("Nainggolan", 4, missing = true)),
+            listOf(p("Schick", 14), p("Džeko", 9), p("El Shaarawy", 92))
+        ),
+        distractors = listOf("Strootman", "Ünder", "Perotti", "Gonalons", "Juan Jesus"),
+        outfieldKit = XiKits.romaBurgundy,
+        goalkeeperKit = XiKits.gkBlack
+    ),
+    MissingXiEntry(
+        id = "ucl_sf_2017_monaco",
+        competitionBadge = "UCL Semi-Final • 2016–17",
+        matchTitle = "AS Monaco 0–2 Juventus",
+        subtitle = "Guess the missing starter in Monaco's 4-4-2 XI",
+        rows = listOf(
+            listOf(p("Subašić", 1)),
+            listOf(p("Dirar", 7), p("Glik", 25), p("Jemerson", 5), p("Sidibé", 19)),
+            listOf(p("Bernardo", 10), p("Fabinho", 2), p("Bakayoko", 14, missing = true), p("Lemar", 27)),
+            listOf(p("Falcao", 9), p("Mbappé", 29))
+        ),
+        distractors = listOf("Moutinho", "Mendy", "Germain", "Raggi", "Carrillo"),
+        outfieldKit = XiKits.monacoSash,
+        goalkeeperKit = XiKits.gkBlack
+    ),
+    MissingXiEntry(
+        id = "ucl_sf_2014_madrid",
+        competitionBadge = "UCL Semi-Final • 2013–14",
+        matchTitle = "Bayern Munich 0–4 Real Madrid",
+        subtitle = "Guess the missing starter in Real Madrid's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("Casillas", 1)),
+            listOf(p("Carvajal", 15), p("Pepe", 3), p("Ramos", 4), p("Coentrão", 5)),
+            listOf(p("Modrić", 19), p("X. Alonso", 14, missing = true), p("Di María", 22)),
+            listOf(p("Bale", 11), p("Benzema", 9), p("Ronaldo", 7))
+        ),
+        distractors = listOf("Khedira", "Isco", "Illarramendi", "Casemiro", "Marcelo"),
+        outfieldKit = XiKits.realMadridWhiteOrange,
+        goalkeeperKit = XiKits.gkPurple
+    ),
+    MissingXiEntry(
+        id = "ucl_sf_2013_dortmund",
+        competitionBadge = "UCL Semi-Final • 2012–13",
+        matchTitle = "Borussia Dortmund 4–1 Real Madrid",
+        subtitle = "Guess the missing starter in Dortmund's 4-2-3-1 XI",
+        rows = listOf(
+            listOf(p("Weidenfeller", 1)),
+            listOf(p("Piszczek", 26), p("Subotić", 4), p("Hummels", 15), p("Schmelzer", 29)),
+            listOf(p("Bender", 6), p("Gündoğan", 8)),
+            listOf(p("Błaszczyk.", 16, missing = true), p("Götze", 10), p("Reus", 11)),
+            listOf(p("Lewandowski", 9))
+        ),
+        distractors = listOf("Großkreutz", "Kehl", "Şahin", "Schieber", "Santana"),
+        outfieldKit = XiKits.dortmundYellow,
+        goalkeeperKit = XiKits.gkBlack
+    ),
+
+    // =========================================================================
+    // 10 ADDITIONAL EURO SEMI-FINALS
+    // =========================================================================
+    MissingXiEntry(
+        id = "euro_sf_2024_england",
+        competitionBadge = "Euro Semi-Final • 2024",
+        matchTitle = "Netherlands 1–2 England",
+        subtitle = "Guess the missing starter in England's 3-4-2-1 XI",
+        rows = listOf(
+            listOf(p("Pickford", 1)),
+            listOf(p("Walker", 2), p("Stones", 5), p("Guéhi", 6)),
+            listOf(p("Saka", 7), p("Mainoo", 26, missing = true), p("Rice", 4), p("Trippier", 12)),
+            listOf(p("Foden", 11), p("Bellingham", 10)),
+            listOf(p("Kane", 9))
+        ),
+        distractors = listOf("Gallagher", "Trent", "Palmer", "Watkins", "Eze"),
+        outfieldKit = XiKits.englandWhite,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+    MissingXiEntry(
+        id = "euro_sf_2024_netherlands",
+        competitionBadge = "Euro Semi-Final • 2024",
+        matchTitle = "Netherlands 1–2 England",
+        subtitle = "Guess the missing starter in Netherlands' 4-2-3-1 XI",
+        rows = listOf(
+            listOf(p("Verbruggen", 1)),
+            listOf(p("Dumfries", 22), p("De Vrij", 6), p("Van Dijk", 4), p("Aké", 5)),
+            listOf(p("Schouten", 24, missing = true), p("Reijnders", 14)),
+            listOf(p("Malen", 18), p("Simons", 7), p("Gakpo", 11)),
+            listOf(p("Depay", 10))
+        ),
+        distractors = listOf("Veerman", "Gravenberch", "Wijnaldum", "Weghorst", "Frimpong"),
+        outfieldKit = XiKits.netherlandsOrange,
+        goalkeeperKit = XiKits.gkBlack
+    ),
+    MissingXiEntry(
+        id = "euro_sf_2024_france",
+        competitionBadge = "Euro Semi-Final • 2024",
+        matchTitle = "Spain 2–1 France",
+        subtitle = "Guess the missing starter in France's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("Maignan", 16)),
+            listOf(p("Koundé", 5), p("Upamecano", 4), p("Saliba", 17), p("T. Hernández", 22)),
+            listOf(p("Kanté", 13), p("Tchouaméni", 8), p("Rabiot", 14, missing = true)),
+            listOf(p("Dembélé", 11), p("Kolo Muani", 12), p("Mbappé", 10))
+        ),
+        distractors = listOf("Camavinga", "Griezmann", "Barcola", "Thuram", "Fofana"),
+        outfieldKit = XiKits.franceNavy,
+        goalkeeperKit = XiKits.gkYellow
+    ),
+    MissingXiEntry(
+        id = "euro_sf_2020_italy",
+        competitionBadge = "Euro Semi-Final • 2020",
+        matchTitle = "Italy 1–1 Spain",
+        subtitle = "Guess the missing starter in Italy's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("Donnarumma", 21)),
+            listOf(p("Di Lorenzo", 2), p("Bonucci", 19), p("Chiellini", 3), p("Emerson", 13)),
+            listOf(p("Barella", 18), p("Jorginho", 8), p("Verratti", 6)),
+            listOf(p("Chiesa", 14), p("Immobile", 17, missing = true), p("Insigne", 10))
+        ),
+        distractors = listOf("Belotti", "Berardi", "Bernardeschi", "Raspadori", "Locatelli"),
+        outfieldKit = XiKits.italyAzzurri,
+        goalkeeperKit = XiKits.gkYellow
+    ),
+    MissingXiEntry(
+        id = "euro_sf_2020_spain",
+        competitionBadge = "Euro Semi-Final • 2020",
+        matchTitle = "Italy 1–1 Spain",
+        subtitle = "Guess the missing starter in Spain's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("Simón", 23)),
+            listOf(p("Azpilicueta", 2), p("E. García", 12), p("Laporte", 24), p("Alba", 18)),
+            listOf(p("Koke", 8), p("Busquets", 5), p("Pedri", 26)),
+            listOf(p("Ferran", 11), p("Olmo", 19), p("Oyarzabal", 21, missing = true))
+        ),
+        distractors = listOf("Morata", "G. Moreno", "Sarabia", "Thiago", "Rodri"),
+        outfieldKit = XiKits.spainRed,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+    MissingXiEntry(
+        id = "euro_sf_2016_portugal",
+        competitionBadge = "Euro Semi-Final • 2016",
+        matchTitle = "Portugal 2–0 Wales",
+        subtitle = "Guess the missing starter in Portugal's 4-1-3-2 XI",
+        rows = listOf(
+            listOf(p("Patrício", 1)),
+            listOf(p("Cédric", 21), p("B. Alves", 2, missing = true), p("Fonte", 4), p("Guerreiro", 5)),
+            listOf(p("Danilo", 13)),
+            listOf(p("R. Sanches", 16), p("Adrien", 23), p("J. Mário", 10)),
+            listOf(p("Nani", 17), p("Ronaldo", 7))
+        ),
+        distractors = listOf("Pepe", "Carvalho", "Moutinho", "Quaresma", "Éder"),
+        outfieldKit = XiKits.portugalRed,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+    MissingXiEntry(
+        id = "euro_sf_2016_france",
+        competitionBadge = "Euro Semi-Final • 2016",
+        matchTitle = "Germany 0–2 France",
+        subtitle = "Guess the missing starter in France's 4-2-3-1 XI",
+        rows = listOf(
+            listOf(p("Lloris", 1)),
+            listOf(p("Sagna", 19), p("Koscielny", 21), p("Umtiti", 22, missing = true), p("Evra", 3)),
+            listOf(p("Pogba", 15), p("Matuidi", 14)),
+            listOf(p("Sissoko", 18), p("Griezmann", 7), p("Payet", 8)),
+            listOf(p("Giroud", 9))
+        ),
+        distractors = listOf("Rami", "Mangala", "Kanté", "Cabaye", "Coman"),
+        outfieldKit = XiKits.franceNavy,
+        goalkeeperKit = XiKits.gkYellow
+    ),
+    MissingXiEntry(
+        id = "euro_sf_2012_italy",
+        competitionBadge = "Euro Semi-Final • 2012",
+        matchTitle = "Germany 1–2 Italy",
+        subtitle = "Guess the missing starter in Italy's 4-3-1-2 XI",
+        rows = listOf(
+            listOf(p("Buffon", 1)),
+            listOf(p("Balzaretti", 6), p("Barzagli", 15), p("Bonucci", 19), p("Chiellini", 3)),
+            listOf(p("Marchisio", 8), p("Pirlo", 21), p("De Rossi", 16)),
+            listOf(p("Montolivo", 18, missing = true)),
+            listOf(p("Balotelli", 9), p("Cassano", 10))
+        ),
+        distractors = listOf("T. Motta", "Diamanti", "Di Natale", "Nocerino", "Abate"),
+        outfieldKit = XiKits.italyAzzurri,
+        goalkeeperKit = XiKits.gkAmber
+    ),
+    MissingXiEntry(
+        id = "euro_sf_2012_spain",
+        competitionBadge = "Euro Semi-Final • 2012",
+        matchTitle = "Portugal 0–0 Spain",
+        subtitle = "Guess the missing starter in Spain's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("Casillas", 1)),
+            listOf(p("Arbeloa", 17), p("Piqué", 3), p("Ramos", 15), p("Alba", 18)),
+            listOf(p("Xavi", 8), p("Busquets", 16), p("X. Alonso", 14)),
+            listOf(p("Silva", 21), p("Negredo", 11, missing = true), p("Iniesta", 6))
+        ),
+        distractors = listOf("Torres", "Fàbregas", "Pedro", "Mata", "Llorente"),
+        outfieldKit = XiKits.spainRed,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+    MissingXiEntry(
+        id = "euro_sf_2008_germany",
+        competitionBadge = "Euro Semi-Final • 2008",
+        matchTitle = "Germany 3–2 Turkey",
+        subtitle = "Guess the missing starter in Germany's 4-2-3-1 XI",
+        rows = listOf(
+            listOf(p("Lehmann", 1)),
+            listOf(p("Friedrich", 3), p("Mertesacker", 17), p("Metzelder", 21), p("Lahm", 16)),
+            listOf(p("Rolfes", 6, missing = true), p("Hitzlsperger", 15)),
+            listOf(p("Schweinst.", 7), p("Ballack", 13), p("Podolski", 20)),
+            listOf(p("Klose", 11))
+        ),
+        distractors = listOf("Frings", "Borowski", "Gómez", "Jansen", "Kurányi"),
+        outfieldKit = XiKits.germanyWhite,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+
+    // =========================================================================
+    // 2 EURO QUARTER-FINALS
+    // =========================================================================
+    MissingXiEntry(
+        id = "euro_qf_2024_spain",
+        competitionBadge = "Euro Quarter-Final • 2024",
+        matchTitle = "Spain 2–1 Germany",
+        subtitle = "Guess the missing starter in Spain's 4-2-3-1 XI",
+        rows = listOf(
+            listOf(p("Simón", 23)),
+            listOf(p("Carvajal", 2), p("Le Normand", 3), p("Laporte", 14), p("Cucurella", 24)),
+            listOf(p("Rodri", 16), p("Fabián", 8)),
+            listOf(p("Yamal", 19), p("Pedri", 20, missing = true), p("N. Williams", 17)),
+            listOf(p("Morata", 7))
+        ),
+        distractors = listOf("Olmo", "Merino", "Oyarzabal", "Ferran", "Zubimendi"),
+        outfieldKit = XiKits.spainRed,
+        goalkeeperKit = XiKits.gkYellow
+    ),
+    MissingXiEntry(
+        id = "euro_qf_2024_england",
+        competitionBadge = "Euro Quarter-Final • 2024",
+        matchTitle = "England 1–1 Switzerland",
+        subtitle = "Guess the missing starter in England's 3-4-2-1 XI",
+        rows = listOf(
+            listOf(p("Pickford", 1)),
+            listOf(p("Walker", 2), p("Stones", 5), p("Konsa", 14, missing = true)),
+            listOf(p("Saka", 7), p("Mainoo", 26), p("Rice", 4), p("Trippier", 12)),
+            listOf(p("Bellingham", 10), p("Foden", 11)),
+            listOf(p("Kane", 9))
+        ),
+        distractors = listOf("Guéhi", "Shaw", "Dunk", "Gomez", "Trent"),
+        outfieldKit = XiKits.englandWhite,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+
+    // =========================================================================
+    // 3 ADDITIONAL COPA AMÉRICA FINALS
+    // =========================================================================
+    MissingXiEntry(
+        id = "copa_2011_uruguay",
+        competitionBadge = "Copa América Final • 2011",
+        matchTitle = "Uruguay 3–0 Paraguay",
+        subtitle = "Guess the missing starter in Uruguay's 4-4-2 XI",
+        rows = listOf(
+            listOf(p("Muslera", 1)),
+            listOf(p("M. Pereira", 16), p("Lugano", 2), p("Coates", 19), p("Cáceres", 22)),
+            listOf(p("Á. González", 20), p("D. Pérez", 15), p("Arévalo", 17, missing = true), p("Á. Pereira", 11)),
+            listOf(p("Forlán", 10), p("Suárez", 9))
+        ),
+        distractors = listOf("Cavani", "Godín", "Gargano", "Lodeiro", "Eguren"),
+        outfieldKit = XiKits.uruguaySky,
+        goalkeeperKit = XiKits.gkBlack
+    ),
+    MissingXiEntry(
+        id = "copa_2007_brazil",
+        competitionBadge = "Copa América Final • 2007",
+        matchTitle = "Brazil 3–0 Argentina",
+        subtitle = "Guess the missing starter in Brazil's 4-4-2 XI",
+        rows = listOf(
+            listOf(p("Doni", 12)),
+            listOf(p("Maicon", 2), p("Alex", 3), p("Juan", 4), p("Gilberto", 6)),
+            listOf(p("Mineiro", 5), p("Josué", 17), p("Elano", 7), p("Baptista", 19, missing = true)),
+            listOf(p("Robinho", 11), p("V. Love", 9))
+        ),
+        distractors = listOf("Diego", "Alves", "G. Silva", "Anderson", "Fred"),
+        outfieldKit = XiKits.brazilYellow,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+    MissingXiEntry(
+        id = "copa_2004_brazil",
+        competitionBadge = "Copa América Final • 2004",
+        matchTitle = "Argentina 2–2 Brazil",
+        subtitle = "Guess the missing starter in Brazil's 4-4-2 XI",
+        rows = listOf(
+            listOf(p("J. César", 1)),
+            listOf(p("Maicon", 13), p("Luisão", 3), p("Juan", 4), p("G. Nery", 6)),
+            listOf(p("Kleberson", 8), p("Renato", 5), p("Edu", 11), p("Alex", 10, missing = true)),
+            listOf(p("L. Fabiano", 9), p("Adriano", 7))
+        ),
+        distractors = listOf("Diego", "Dudu", "Felipe", "Cris", "Ricardo Ol."),
+        outfieldKit = XiKits.brazilYellow,
+        goalkeeperKit = XiKits.gkAmber
+    ),
+
+    // =========================================================================
+    // 2 ADDITIONAL COPA AMÉRICA SEMI-FINALS
+    // =========================================================================
+    MissingXiEntry(
+        id = "copa_sf_2024_argentina",
+        competitionBadge = "Copa América SF • 2024",
+        matchTitle = "Argentina 2–0 Canada",
+        subtitle = "Guess the missing starter in Argentina's 4-4-2 XI",
+        rows = listOf(
+            listOf(p("E. Martínez", 23)),
+            listOf(p("Montiel", 4), p("Romero", 13), p("Li. Martínez", 25), p("Tagliafico", 3)),
+            listOf(p("Di María", 11), p("De Paul", 7), p("Enzo", 24), p("Mac Allister", 20)),
+            listOf(p("Messi", 10), p("Álvarez", 9, missing = true))
+        ),
+        distractors = listOf("Lautaro", "N. González", "Garnacho", "Paredes", "Lo Celso"),
+        outfieldKit = XiKits.argentinaStripes,
+        goalkeeperKit = XiKits.gkGreen
+    ),
+    MissingXiEntry(
+        id = "copa_sf_2021_argentina",
+        competitionBadge = "Copa América SF • 2021",
+        matchTitle = "Argentina 1–1 Colombia",
+        subtitle = "Guess the missing starter in Argentina's 4-3-3 XI",
+        rows = listOf(
+            listOf(p("E. Martínez", 23)),
+            listOf(p("Molina", 26), p("Pezzella", 6, missing = true), p("Otamendi", 19), p("Tagliafico", 3)),
+            listOf(p("De Paul", 7), p("G. Rodríguez", 18), p("Lo Celso", 20)),
+            listOf(p("Messi", 10), p("Lautaro", 22), p("N. González", 15))
+        ),
+        distractors = listOf("Romero", "Li. Martínez", "Montiel", "Acuña", "Paredes"),
+        outfieldKit = XiKits.argentinaStripes,
+        goalkeeperKit = XiKits.gkGreen
     )
 )
 
+private val allXiPlayerNamePool: List<String> by lazy {
+    missingXiEntries
+        .flatMap { entry -> entry.rows.flatten().map { it.shortName } + entry.distractors }
+        .distinct()
+}
+
 private fun MissingXiEntry.toQuestion(random: Random): MissingXiQuestion {
-    val missingPlayer = rows.flatten().first { it.isMissing }
-    val options = (distractors.take(3) + missingPlayer.shortName).shuffled(random)
+    val allStarters = rows.flatten()
+    val missingPlayer = allStarters.first { it.isMissing }
+    val starterNamesLower = allStarters.map { it.shortName.lowercase() }.toSet()
+
+    val curatedCandidates = distractors
+        .filter { it.lowercase() !in starterNamesLower }
+        .distinctBy { it.lowercase() }
+        .shuffled(random)
+
+    val extraPoolCandidates = allXiPlayerNamePool
+        .filter { name ->
+            val lower = name.lowercase()
+            lower !in starterNamesLower && curatedCandidates.none { it.equals(name, ignoreCase = true) }
+        }
+        .shuffled(random)
+
+    // Combine curated plausible teammates/rivals with random non-starters from the pool so
+    // wrong options are genuinely randomized across sessions instead of always the same 3.
+    val candidatePool = if (curatedCandidates.size >= 5) {
+        (curatedCandidates + extraPoolCandidates.take(2)).distinctBy { it.lowercase() }
+    } else {
+        (curatedCandidates + extraPoolCandidates.take(4)).distinctBy { it.lowercase() }
+    }
+
+    val chosenDistractors = candidatePool.shuffled(random).take(3)
+    val options = (chosenDistractors + missingPlayer.shortName).shuffled(random)
+
     return MissingXiQuestion(
         id = id,
         competitionBadge = competitionBadge,

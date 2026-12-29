@@ -204,11 +204,13 @@ class StreakReminderManager(private val context: Context) {
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_tiki_taka)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
@@ -226,6 +228,8 @@ class StreakReminderManager(private val context: Context) {
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "Daily reminder notifications to help you protect your QuizBall streak"
+            enableVibration(true)
+            enableLights(true)
         }
         manager.createNotificationChannel(channel)
     }

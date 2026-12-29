@@ -55,7 +55,7 @@ private fun t(
 ) = TransferCaseEntry(id, player, pos, window, year, fromClub, fromCode, toClub, toCode, fee)
 
 /**
- * 170 authentic, high-profile football transfer cases (confirmed initial fees in €M).
+ * 190 authentic, high-profile football transfer cases (confirmed initial fees in €M).
  */
 private val transferEntries: List<TransferCaseEntry> = listOf(
     // 1–20: Record-breakers & €100M+ blockbusters
@@ -238,7 +238,29 @@ private val transferEntries: List<TransferCaseEntry> = listOf(
     t("ronaldinho_bar", "Ronaldinho", "Forward", "Summer", "2003", "PSG", "PSG", "Barcelona", "BAR", 32.2),
     t("camavinga_rma", "Eduardo Camavinga", "Midfielder", "Summer", "2021", "Rennes", "REN", "Real Madrid", "RMA", 31.0),
     t("son_spurs", "Son Heung-min", "Winger", "Summer", "2015", "Leverkusen", "B04", "Tottenham", "TOT", 30.0),
-    t("neuer_bayern", "Manuel Neuer", "Goalkeeper", "Summer", "2011", "Schalke 04", "S04", "Bayern", "BAY", 30.0)
+    t("neuer_bayern", "Manuel Neuer", "Goalkeeper", "Summer", "2011", "Schalke 04", "S04", "Bayern", "BAY", 30.0),
+
+    // 171–190: Additional confirmed high-profile transfers
+    t("kolo_muani_psg", "Randal Kolo Muani", "Striker", "Summer", "2023", "Frankfurt", "SGE", "PSG", "PSG", 95.0),
+    t("marmoush_mci", "Omar Marmoush", "Forward", "Winter", "2025", "Frankfurt", "SGE", "Man City", "MCI", 75.0),
+    t("kvara_psg", "Khvicha Kvaratskhelia", "Winger", "Winter", "2025", "Napoli", "NAP", "PSG", "PSG", 70.0),
+    t("goncalo_ramos_psg", "Gonçalo Ramos", "Striker", "Summer", "2023", "Benfica", "BEN", "PSG", "PSG", 65.0),
+    t("matheus_nunes_mci", "Matheus Nunes", "Midfielder", "Summer", "2023", "Wolves", "WOL", "Man City", "MCI", 62.0),
+    t("amadou_onana_avl", "Amadou Onana", "Midfielder", "Summer", "2024", "Everton", "EVE", "Aston Villa", "AVL", 59.3),
+    t("diaby_villa", "Moussa Diaby", "Winger", "Summer", "2023", "Leverkusen", "B04", "Aston Villa", "AVL", 55.0),
+    t("brennan_johnson_tot", "Brennan Johnson", "Winger", "Summer", "2023", "N. Forest", "NFO", "Tottenham", "TOT", 55.0),
+    t("koopmeiners_juve", "Teun Koopmeiners", "Midfielder", "Summer", "2024", "Atalanta", "ATA", "Juventus", "JUV", 54.7),
+    t("doue_psg", "Désiré Doué", "Winger", "Summer", "2024", "Rennes", "REN", "PSG", "PSG", 50.0),
+    t("endrick_rma", "Endrick", "Striker", "Summer", "2024", "Palmeiras", "PAL", "Real Madrid", "RMA", 47.5),
+    t("zirkzee_mun", "Joshua Zirkzee", "Striker", "Summer", "2024", "Bologna", "BOL", "Man United", "MUN", 42.5),
+    t("openda_rbl", "Loïs Openda", "Striker", "Summer", "2023", "RC Lens", "LEN", "RB Leipzig", "RBL", 40.0),
+    t("pedro_porro_tot", "Pedro Porro", "Defender", "Summer", "2023", "Sporting CP", "SCP", "Tottenham", "TOT", 40.0),
+    t("van_de_ven_tot", "Micky van de Ven", "Defender", "Summer", "2023", "Wolfsburg", "WOB", "Tottenham", "TOT", 40.0),
+    t("pau_torres_avl", "Pau Torres", "Defender", "Summer", "2023", "Villarreal", "VIL", "Aston Villa", "AVL", 33.0),
+    t("barella_inter", "Nicolò Barella", "Midfielder", "Summer", "2020", "Cagliari", "CAG", "Inter Milan", "INT", 32.5),
+    t("ribery_bayern", "Franck Ribéry", "Winger", "Summer", "2007", "Marseille", "OM", "Bayern", "BAY", 30.0),
+    t("kroos_rma", "Toni Kroos", "Midfielder", "Summer", "2014", "Bayern", "BAY", "Real Madrid", "RMA", 25.0),
+    t("thiago_liv", "Thiago Alcântara", "Midfielder", "Summer", "2020", "Bayern", "BAY", "Liverpool", "LIV", 22.0)
 )
 
 private fun findBracketIndex(feeMillions: Double): Int {
@@ -310,14 +332,14 @@ private fun TransferCaseEntry.toQuestion(random: Random): TransferQuestion {
 }
 
 /**
- * Builds all 170 transfer fee questions with freshly randomized options.
+ * Builds all 190 transfer fee questions with freshly randomized options.
  */
 fun generateTransferQuestions(
     random: Random = Random(System.nanoTime())
 ): List<TransferQuestion> = transferEntries.map { it.toQuestion(random) }
 
 /**
- * Selects [count] random transfer cases out of the 170 pool, each with 3 freshly
+ * Selects [count] random transfer cases out of the 190 pool, each with 3 freshly
  * randomized distractor fee ranges.
  */
 fun generateTransferRound(

@@ -70,5 +70,35 @@ data class GameInvite(
     val roomCode: String,
     val modeId: String,
     val modeTitle: String,
-    val status: String = "pending"
-)
+    val status: String = "pending",
+    val createdAtMs: Long = 0L,
+    val expiresAtMs: Long = if (createdAtMs > 0L) createdAtMs + INVITE_TTL_MS else 0L
+) {
+    fun effectiveExpiresAtMs(): Long = when {
+        expiresAtMs > 0L -> expiresAtMs
+        createdAtMs > 0L -> createdAtMs + INVITE_TTL_MS
+        else -> 0L
+    }
+
+    fun remainingMillis(nowMs: Long = System.currentTimeMillis()): Long {
+        val exp = effectiveExpiresAtMs()
+        if (exp <= 0L) return INVITE_TTL_MS
+        return (exp - nowMs).coerceAtLeast(0L)
+    }
+
+    fun isExpired(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val exp = effectiveExpiresAtMs()
+        return exp > 0L && nowMs >= exp
+    }
+
+    fun remainingLabel(nowMs: Long = System.currentTimeMillis()): String {
+        val totalSec = ((remainingMillis(nowMs) + 999L) / 1000L).toInt().coerceAtLeast(0)
+        val mins = totalSec / 60
+        val secs = totalSec % 60
+        return "%d:%02d left".format(mins, secs)
+    }
+
+    companion object {
+        const val INVITE_TTL_MS: Long = 3L * 60L * 1000L // 3 minutes
+    }
+}

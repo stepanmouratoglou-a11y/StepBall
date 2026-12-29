@@ -67,6 +67,7 @@ import com.stepan.stepball.ui.theme.Secondary95
 import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 import com.stepan.stepball.ui.theme.Tertiary
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 
 private const val QUESTION_TIME_SECONDS = 20
 
@@ -76,9 +77,15 @@ fun GuessTheLogoScreen(
     xpReward: Int = 100,
     onFinish: (correctAnswers: Int, totalQuestions: Int, xpEarned: Int) -> Unit,
     onCloseClick: () -> Unit,
+    roundSeed: Long? = null,
     modifier: Modifier = Modifier
 ) {
-    val roundQuestions = remember { generateLogoRound(count = 10) }
+    val roundQuestions = remember(roundSeed) {
+        generateLogoRound(
+            count = 10,
+            random = roundSeed?.let { Random(it) } ?: Random(System.nanoTime())
+        )
+    }
     val hapticFeedback = LocalHapticFeedback.current
 
     var currentIndex by remember { mutableIntStateOf(0) }

@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,7 @@ import com.stepan.stepball.ui.screens.GuessTheTransferScreen
 import com.stepan.stepball.ui.screens.HomeScreen
 import com.stepan.stepball.ui.screens.LoadingScreen
 import com.stepan.stepball.ui.screens.MissingXiScreen
+import com.stepan.stepball.ui.screens.MixedQuizScreen
 import com.stepan.stepball.ui.screens.OnlinePlayScreen
 import com.stepan.stepball.ui.screens.OnlineQuizDuelScreen
 import com.stepan.stepball.ui.screens.PrivateRoomLobbyScreen
@@ -105,9 +107,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             StepBallTheme {
                 val scope = rememberCoroutineScope()
-                var showLoadingScreen by rememberSaveable { mutableStateOf(true) }
-                var continuedAsGuest by rememberSaveable { mutableStateOf(false) }
                 val initialTab = intent?.getIntExtra(FriendRequestNotifier.EXTRA_OPEN_TAB, 0) ?: 0
+                var showLoadingScreen by rememberSaveable { mutableStateOf(initialTab == 0) }
+                var continuedAsGuest by rememberSaveable { mutableStateOf(false) }
                 var selectedTab by rememberSaveable { mutableIntStateOf(initialTab) }
                 val tabHistory = remember { mutableStateListOf<Int>() }
                 var activeMode by remember { mutableStateOf<GameMode?>(null) }
@@ -184,6 +186,7 @@ class MainActivity : ComponentActivity() {
                         when (event) {
                             Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> {
                                 isAppForeground = true
+                                hasNotificationPermission = friendRequestNotifier.hasNotificationPermission()
                             }
                             Lifecycle.Event.ON_STOP -> {
                                 isAppForeground = false
@@ -269,15 +272,40 @@ class MainActivity : ComponentActivity() {
                     else flowOf(null)
                 }.collectAsState(initial = activeOnlineRoom)
 
+                // Live 1-second ticker so incoming 3-minute room invites count down smoothly
+                // and expire/cleanup automatically the instant they reach 0:00.
+                var inviteNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(incomingGameInvites) {
+                    inviteNowMs = System.currentTimeMillis()
+                    while (incomingGameInvites.isNotEmpty()) {
+                        val now = System.currentTimeMillis()
+                        inviteNowMs = now
+                        incomingGameInvites.forEach { invite ->
+                            if (invite.isExpired(now)) {
+                                friendRequestNotifier.cancelGameInviteNotification(invite)
+                                onlineRepository.respondToGameInvite(invite.id, "expired")
+                            }
+                        }
+                        delay(1_000L)
+                    }
+                }
+                val activeIncomingInvites = remember(incomingGameInvites, inviteNowMs) {
+                    incomingGameInvites.filterNot { it.isExpired(inviteNowMs) }
+                }
+
                 // Trigger system notifications for incoming friend requests & game invites
                 LaunchedEffect(currentUid, friendRequests, hasNotificationPermission) {
                     if (currentUid != null && hasNotificationPermission) {
                         friendRequestNotifier.notifyForNewRequests(currentUid, friendRequests)
                     }
                 }
-                LaunchedEffect(currentUid, incomingGameInvites, hasNotificationPermission) {
+                LaunchedEffect(currentUid, activeIncomingInvites, activeRoomCode, hasNotificationPermission) {
                     if (currentUid != null && hasNotificationPermission) {
-                        friendRequestNotifier.notifyForNewGameInvites(currentUid, incomingGameInvites)
+                        friendRequestNotifier.notifyForNewGameInvites(
+                            uid = currentUid,
+                            invites = activeIncomingInvites,
+                            activeRoomCode = activeRoomCode
+                        )
                     }
                 }
 
@@ -676,6 +704,23 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onCloseClick = { activeMode = null }
                                     )
+                                    "mixed" -> MixedQuizScreen(
+                                        difficultyLabel = mode.difficultyLevel,
+                                        xpReward = mode.xpReward,
+                                        onFinish = { correct, total, xpEarned ->
+                                            scope.launch {
+                                                statsRepository.recordGameResult(
+                                                    modeId = "mixed",
+                                                    correctAnswers = correct,
+                                                    totalQuestions = total,
+                                                    xpEarned = xpEarned,
+                                                    uid = currentUid
+                                                )
+                                            }
+                                            activeMode = null
+                                        },
+                                        onCloseClick = { activeMode = null }
+                                    )
                                     else -> {
                                         activeMode = null
                                     }
@@ -696,7 +741,8 @@ class MainActivity : ComponentActivity() {
                             1 -> OnlinePlayScreen(
                                 isSignedIn = currentUid != null,
                                 friends = friends,
-                                incomingInvites = incomingGameInvites,
+                                incomingInvites = activeIncomingInvites,
+                                nowMs = inviteNowMs,
                                 modes = onlineGameModes,
                                 onBackClick = { navigateToTab(0) },
                                 onHomeClick = { navigateToTab(0) },
@@ -828,6 +874,13 @@ class MainActivity : ComponentActivity() {
                                 onAcceptGameInvite = { invite ->
                                     val uid = currentUid
                                         ?: return@OnlinePlayScreen Result.failure(IllegalStateException("Sign in first."))
+                                    if (invite.isExpired()) {
+                                        friendRequestNotifier.cancelGameInviteNotification(invite)
+                                        onlineRepository.respondToGameInvite(invite.id, "expired")
+                                        return@OnlinePlayScreen Result.failure(
+                                            IllegalStateException("This invite expired (invites last 3 minutes).")
+                                        )
+                                    }
                                     val header = privateRoomRepository
                                         .lookupRoomHeader(invite.roomCode)
                                         .getOrElse { return@OnlinePlayScreen Result.failure(it) }
@@ -866,11 +919,13 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     if (joinRes.isSuccess) {
+                                        friendRequestNotifier.cancelGameInviteNotification(invite)
                                         onlineRepository.respondToGameInvite(invite.id, "accepted")
                                     }
                                     joinRes
                                 },
                                 onDeclineGameInvite = { invite ->
+                                    friendRequestNotifier.cancelGameInviteNotification(invite)
                                     scope.launch {
                                         onlineRepository.respondToGameInvite(invite.id, "declined")
                                     }

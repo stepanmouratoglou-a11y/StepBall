@@ -587,6 +587,141 @@ private val playerQuestionEntries: List<PlayerQuestionEntry> = listOf(
         trophies = "5",
         age = "34",
         correctPlayer = "Emiliano Martínez"
+    ),
+    PlayerQuestionEntry(
+        id = "theo_hernandez",
+        nationality = "France",
+        position = "Defender",
+        league = "Serie A",
+        trophies = "5",
+        age = "29",
+        correctPlayer = "Theo Hernández"
+    ),
+    PlayerQuestionEntry(
+        id = "bastoni",
+        nationality = "Italy",
+        position = "Defender",
+        league = "Serie A",
+        trophies = "7",
+        age = "27",
+        correctPlayer = "Alessandro Bastoni"
+    ),
+    PlayerQuestionEntry(
+        id = "vitinha",
+        nationality = "Portugal",
+        position = "Midfielder",
+        league = "Ligue 1",
+        trophies = "11",
+        age = "26",
+        correctPlayer = "Vitinha"
+    ),
+    PlayerQuestionEntry(
+        id = "gvardiol",
+        nationality = "Croatia",
+        position = "Defender",
+        league = "Premier League",
+        trophies = "7",
+        age = "24",
+        correctPlayer = "Joško Gvardiol"
+    ),
+    PlayerQuestionEntry(
+        id = "calhanoglu",
+        nationality = "Turkey",
+        position = "Midfielder",
+        league = "Serie A",
+        trophies = "6",
+        age = "32",
+        correctPlayer = "Hakan Çalhanoğlu"
+    ),
+    PlayerQuestionEntry(
+        id = "marquinhos",
+        nationality = "Brazil",
+        position = "Defender",
+        league = "Ligue 1",
+        trophies = "34",
+        age = "32",
+        correctPlayer = "Marquinhos"
+    ),
+    PlayerQuestionEntry(
+        id = "oblak",
+        nationality = "Slovenia",
+        position = "Goalkeeper",
+        league = "La Liga",
+        trophies = "7",
+        age = "33",
+        correctPlayer = "Jan Oblak"
+    ),
+    PlayerQuestionEntry(
+        id = "ter_stegen",
+        nationality = "Germany",
+        position = "Goalkeeper",
+        league = "La Liga",
+        trophies = "18",
+        age = "34",
+        correctPlayer = "Marc-André ter Stegen"
+    ),
+    PlayerQuestionEntry(
+        id = "maignan",
+        nationality = "France",
+        position = "Goalkeeper",
+        league = "Serie A",
+        trophies = "4",
+        age = "31",
+        correctPlayer = "Mike Maignan"
+    ),
+    PlayerQuestionEntry(
+        id = "reijnders",
+        nationality = "Netherlands",
+        position = "Midfielder",
+        league = "Serie A",
+        trophies = "2",
+        age = "28",
+        correctPlayer = "Tijjani Reijnders"
+    ),
+    PlayerQuestionEntry(
+        id = "guirassy",
+        nationality = "Guinea",
+        position = "Striker",
+        league = "Bundesliga",
+        trophies = "1",
+        age = "30",
+        correctPlayer = "Serhou Guirassy"
+    ),
+    PlayerQuestionEntry(
+        id = "vlahovic",
+        nationality = "Serbia",
+        position = "Striker",
+        league = "Serie A",
+        trophies = "3",
+        age = "26",
+        correctPlayer = "Dušan Vlahović"
+    ),
+    PlayerQuestionEntry(
+        id = "dumfries",
+        nationality = "Netherlands",
+        position = "Defender",
+        league = "Serie A",
+        trophies = "6",
+        age = "30",
+        correctPlayer = "Denzel Dumfries"
+    ),
+    PlayerQuestionEntry(
+        id = "robertson",
+        nationality = "Scotland",
+        position = "Defender",
+        league = "Premier League",
+        trophies = "9",
+        age = "32",
+        correctPlayer = "Andrew Robertson"
+    ),
+    PlayerQuestionEntry(
+        id = "kubo",
+        nationality = "Japan",
+        position = "Winger",
+        league = "La Liga",
+        trophies = "2",
+        age = "25",
+        correctPlayer = "Takefusa Kubo"
     )
 )
 

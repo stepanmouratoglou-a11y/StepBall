@@ -94,6 +94,13 @@ val offlineGameModes: List<GameMode> = listOf(
         description = "Three share a hidden connection. Spot the one who doesn't belong.",
         difficultyLevel = "Hard",
         iconRes = R.drawable.ic_impostor
+    ),
+    GameMode(
+        id = "mixed",
+        title = "All-In Mixed Quiz",
+        description = "15 random questions from every quiz mode.",
+        difficultyLevel = "Hard",
+        iconRes = R.drawable.ic_mixed
     )
 )
 

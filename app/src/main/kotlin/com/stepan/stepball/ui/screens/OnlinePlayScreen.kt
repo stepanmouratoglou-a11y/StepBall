@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -97,6 +98,7 @@ fun OnlinePlayScreen(
     isSignedIn: Boolean,
     friends: List<FriendEntry>,
     incomingInvites: List<GameInvite>,
+    nowMs: Long = System.currentTimeMillis(),
     modes: List<OnlineGameMode> = onlineGameModes,
     onBackClick: () -> Unit,
     onHomeClick: () -> Unit,
@@ -124,6 +126,7 @@ fun OnlinePlayScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var showInviteFriendsDialog by remember { mutableStateOf(false) }
+    var invitedFriendExpiryByKey by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
 
     Box(
         modifier = modifier
@@ -308,11 +311,16 @@ fun OnlinePlayScreen(
                             }
 
                             incomingInvites.forEach { invite ->
+                                val remainingMs = invite.remainingMillis(nowMs)
+                                val urgent = remainingMs <= 30_000L
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(20.dp),
                                     color = SurfaceContainerLowest,
-                                    border = BorderStroke(1.dp, Primary.copy(alpha = 0.4f))
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (urgent) Error.copy(alpha = 0.6f) else Primary.copy(alpha = 0.4f)
+                                    )
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -323,7 +331,7 @@ fun OnlinePlayScreen(
                                     ) {
                                         Column(
                                             modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Text(
                                                 text = "${invite.fromName} invited you",
@@ -335,6 +343,28 @@ fun OnlinePlayScreen(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = OnSurfaceVariant
                                             )
+                                            Surface(
+                                                shape = FullRoundedShape,
+                                                color = if (urgent) ErrorContainer else Secondary95
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Timer,
+                                                        contentDescription = null,
+                                                        tint = if (urgent) Error else Secondary,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                    Text(
+                                                        text = invite.remainingLabel(nowMs),
+                                                        style = MonoSmall,
+                                                        color = if (urgent) OnErrorContainer else Secondary10
+                                                    )
+                                                }
+                                            }
                                         }
 
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -881,21 +911,34 @@ fun OnlinePlayScreen(
     }
 
     if (showInviteFriendsDialog) {
+        val nowForDialog = System.currentTimeMillis()
+        val alreadyInvitedIds = createdRoomCode?.let { code ->
+            friends.mapNotNull { friend ->
+                val exp = invitedFriendExpiryByKey["${code}_${friend.id}"]
+                if (exp != null && exp > nowForDialog) friend.id else null
+            }.toSet()
+        }.orEmpty()
+
         InviteFriendsToMatchDialog(
             friends = friends,
+            alreadyInvitedIds = alreadyInvitedIds,
+            isSending = isBusy,
             onDismiss = { showInviteFriendsDialog = false },
             onGoToFriends = {
                 showInviteFriendsDialog = false
                 onFriendsClick()
             },
             onSelectFriend = { friend ->
+                if (isBusy || friend.id in alreadyInvitedIds) return@InviteFriendsToMatchDialog
                 scope.launch {
                     isBusy = true
                     errorMessage = null
                     onInviteFriendToRoom(friend, createdRoomCode)
                         .onSuccess { code ->
                             createdRoomCode = code
-                            statusMessage = "Invited ${friend.displayName} to Room $code"
+                            invitedFriendExpiryByKey = invitedFriendExpiryByKey +
+                                ("${code}_${friend.id}" to (System.currentTimeMillis() + GameInvite.INVITE_TTL_MS))
+                            statusMessage = "Invited ${friend.displayName} to Room $code (valid 3 min)"
                             showInviteFriendsDialog = false
                             onOpenRoom(code)
                         }
@@ -913,6 +956,8 @@ fun OnlinePlayScreen(
 @Composable
 private fun InviteFriendsToMatchDialog(
     friends: List<FriendEntry>,
+    alreadyInvitedIds: Set<String> = emptySet(),
+    isSending: Boolean = false,
     onDismiss: () -> Unit,
     onGoToFriends: () -> Unit,
     onSelectFriend: (FriendEntry) -> Unit
@@ -1004,11 +1049,14 @@ private fun InviteFriendsToMatchDialog(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         friends.sortedByDescending { it.isOnline }.forEach { friend ->
+                            val alreadyInvited = friend.id in alreadyInvitedIds
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .clickable { onSelectFriend(friend) },
+                                    .clickable(enabled = !alreadyInvited && !isSending) {
+                                        onSelectFriend(friend)
+                                    },
                                 shape = RoundedCornerShape(16.dp),
                                 color = SurfaceContainerLow,
                                 border = BorderStroke(1.dp, OutlineVariant)
@@ -1053,12 +1101,12 @@ private fun InviteFriendsToMatchDialog(
 
                                     Surface(
                                         shape = FullRoundedShape,
-                                        color = Primary
+                                        color = if (alreadyInvited) Tertiary95 else Primary
                                     ) {
                                         Text(
-                                            text = "Invite",
+                                            text = if (alreadyInvited) "Invited" else "Invite",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
+                                            color = if (alreadyInvited) Tertiary10 else Color.White,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                         )
                                     }

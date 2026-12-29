@@ -32,6 +32,8 @@ class FriendRequestNotifier(private val context: Context) {
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "Notifications when another player sends you a friend request"
+            enableVibration(true)
+            enableLights(true)
         }
         val gameChannel = NotificationChannel(
             GAME_INVITE_CHANNEL_ID,
@@ -39,13 +41,15 @@ class FriendRequestNotifier(private val context: Context) {
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "Notifications when a friend invites you to an online match"
+            enableVibration(true)
+            enableLights(true)
         }
         manager.createNotificationChannel(channel)
         manager.createNotificationChannel(gameChannel)
     }
 
     fun hasNotificationPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val runtimeGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
@@ -53,7 +57,9 @@ class FriendRequestNotifier(private val context: Context) {
         } else {
             true
         }
+        return runtimeGranted && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
+
     fun notifyForNewRequests(uid: String, requests: List<FriendRequest>) {
         if (requests.isEmpty() || !hasNotificationPermission()) return
 
@@ -84,6 +90,8 @@ class FriendRequestNotifier(private val context: Context) {
             return
         }
 
+        ensureNotificationChannel()
+
         val openFriendsIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_OPEN_TAB, TAB_FRIENDS)
@@ -104,10 +112,12 @@ class FriendRequestNotifier(private val context: Context) {
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_account)
             .setContentTitle("New friend request")
             .setContentText(bodyText)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
@@ -117,27 +127,63 @@ class FriendRequestNotifier(private val context: Context) {
         }
     }
 
-    fun notifyForNewGameInvites(uid: String, invites: List<GameInvite>) {
+    /**
+     * Posts a heads-up notification for each new, non-expired room invite, deduplicated by
+     * both invite ID and `(fromUid, roomCode)`, with OS-level auto-timeout matching the 3-minute TTL.
+     */
+    fun notifyForNewGameInvites(
+        uid: String,
+        invites: List<GameInvite>,
+        activeRoomCode: String? = null
+    ) {
         if (invites.isEmpty() || !hasNotificationPermission()) return
 
-        val key = "$KEY_GAME_INVITES_PREFIX$uid"
-        val notifiedIds = prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val now = System.currentTimeMillis()
+        val idKey = "$KEY_GAME_INVITES_PREFIX$uid"
+        val roomPairKey = "$KEY_GAME_INVITE_PAIRS_PREFIX$uid"
+        val notifiedIds = prefs.getStringSet(idKey, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val notifiedPairs = prefs.getStringSet(roomPairKey, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val normalizedActiveRoom = activeRoomCode?.let { RoomCodeGenerator.normalize(it) }
         var updated = false
 
         invites.forEach { invite ->
-            if (invite.id !in notifiedIds) {
-                postGameInviteNotification(invite)
+            if (invite.isExpired(now)) {
+                cancelGameInviteNotification(invite)
+                return@forEach
+            }
+            val normalizedCode = RoomCodeGenerator.normalize(invite.roomCode)
+            if (normalizedActiveRoom != null && normalizedActiveRoom == normalizedCode) {
+                return@forEach
+            }
+            val pairToken = "${invite.fromUid}_${normalizedCode}_${invite.expiresAtMs / 1000L}"
+            if (invite.id !in notifiedIds && pairToken !in notifiedPairs) {
+                postGameInviteNotification(invite, now)
                 notifiedIds.add(invite.id)
+                notifiedPairs.add(pairToken)
                 updated = true
             }
         }
 
         if (updated) {
-            prefs.edit().putStringSet(key, notifiedIds).apply()
+            prefs.edit()
+                .putStringSet(idKey, notifiedIds.toList().takeLast(60).toSet())
+                .putStringSet(roomPairKey, notifiedPairs.toList().takeLast(60).toSet())
+                .apply()
         }
     }
 
-    private fun postGameInviteNotification(invite: GameInvite) {
+    fun cancelGameInviteNotification(invite: GameInvite) {
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(notificationIdForInvite(invite))
+        }
+    }
+
+    private fun notificationIdForInvite(invite: GameInvite): Int {
+        // Stable per (fromUid, roomCode) so even if a replacement invite arrives, it updates cleanly
+        return ("game_invite_${invite.fromUid}_${RoomCodeGenerator.normalize(invite.roomCode)}").hashCode()
+    }
+
+    private fun postGameInviteNotification(invite: GameInvite, nowMs: Long) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
@@ -147,6 +193,12 @@ class FriendRequestNotifier(private val context: Context) {
             return
         }
 
+        ensureNotificationChannel()
+
+        val remainingMs = invite.remainingMillis(nowMs)
+        if (remainingMs <= 0L) return
+
+        val notifId = notificationIdForInvite(invite)
         val openOnlineIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_OPEN_TAB, TAB_ONLINE)
@@ -154,22 +206,28 @@ class FriendRequestNotifier(private val context: Context) {
 
         val pendingIntent = PendingIntent.getActivity(
             context,
-            invite.id.hashCode(),
+            notifId,
             openOnlineIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val bodyText = "${invite.fromName} invited you to Room ${invite.roomCode} • Expires in ${invite.remainingLabel(nowMs).removeSuffix(" left")}"
+
         val notification = NotificationCompat.Builder(context, GAME_INVITE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_tiki_taka)
             .setContentTitle("${invite.modeTitle} invite")
-            .setContentText("${invite.fromName} invited you to play! Room ${invite.roomCode}")
+            .setContentText(bodyText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setTimeoutAfter(remainingMs)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
 
         runCatching {
-            NotificationManagerCompat.from(context).notify(invite.id.hashCode(), notification)
+            NotificationManagerCompat.from(context).notify(notifId, notification)
         }
     }
 
@@ -182,5 +240,6 @@ class FriendRequestNotifier(private val context: Context) {
         private const val PREFS_NAME = "stepball_friend_notifications"
         private const val KEY_NOTIFIED_PREFIX = "notified_requests_"
         private const val KEY_GAME_INVITES_PREFIX = "notified_game_invites_"
+        private const val KEY_GAME_INVITE_PAIRS_PREFIX = "notified_game_invite_pairs_"
     }
 }

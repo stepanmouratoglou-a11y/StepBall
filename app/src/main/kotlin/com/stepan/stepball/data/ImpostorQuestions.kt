@@ -881,6 +881,69 @@ private val connectionGroups: List<ConnectionGroup> = listOf(
             imp("Arsène Wenger", "A. Wenger", "Manager • FRA", "Never managed Bayern", "Arsène Wenger never managed Bayern Munich."),
             imp("Zinedine Zidane", "Z. Zidane", "Manager • FRA", "Never managed Bayern", "Zinedine Zidane has never managed Bayern Munich.")
         )
+    ),
+    ConnectionGroup(
+        groupId = "juventus_and_milan",
+        connectionTitle = "Played for both Juventus & AC Milan",
+        trioTag = "Juve / Milan",
+        clue = "Think of stars who wore both black-and-white stripes in Turin and red-and-black in Milan.",
+        trioVerb = "all played for both Juventus and AC Milan",
+        members = listOf(
+            m("Andrea Pirlo", "A. Pirlo", "Midfielder • ITA"),
+            m("Zlatan Ibrahimović", "Ibrahimović", "Forward • SWE"),
+            m("Leonardo Bonucci", "L. Bonucci", "Defender • ITA"),
+            m("Filippo Inzaghi", "F. Inzaghi", "Striker • ITA"),
+            m("Roberto Baggio", "R. Baggio", "Forward • ITA"),
+            m("Edgar Davids", "E. Davids", "Midfielder • NED")
+        ),
+        impostors = listOf(
+            imp("Alessandro Del Piero", "Del Piero", "Forward • ITA", "Juventus icon • Never Milan", "Alessandro Del Piero spent 19 seasons at Juventus and never played for AC Milan."),
+            imp("Paolo Maldini", "P. Maldini", "Defender • ITA", "AC Milan • One-club legend", "Paolo Maldini spent his entire career at AC Milan and never played for Juventus."),
+            imp("Francesco Totti", "F. Totti", "Forward • ITA", "AS Roma • One-club legend", "Francesco Totti played exclusively for AS Roma."),
+            imp("Gianluigi Buffon", "G. Buffon", "Goalkeeper • ITA", "Never played for AC Milan", "Gianluigi Buffon played for Parma, Juventus, and PSG, never AC Milan.")
+        )
+    ),
+    ConnectionGroup(
+        groupId = "euro_2020_italy",
+        connectionTitle = "Won UEFA Euro 2020 with Italy",
+        trioTag = "Euro 2020",
+        clue = "Think of Roberto Mancini's unbeaten Italy champions at Wembley.",
+        trioVerb = "all won UEFA Euro 2020 with Italy",
+        members = listOf(
+            m("Gianluigi Donnarumma", "Donnarumma", "Goalkeeper • ITA"),
+            m("Giorgio Chiellini", "Chiellini", "Defender • ITA"),
+            m("Leonardo Bonucci", "L. Bonucci", "Defender • ITA"),
+            m("Nicolò Barella", "N. Barella", "Midfielder • ITA"),
+            m("Federico Chiesa", "F. Chiesa", "Winger • ITA"),
+            m("Jorginho", "Jorginho", "Midfielder • ITA")
+        ),
+        impostors = listOf(
+            imp("Sandro Tonali", "S. Tonali", "Midfielder • ITA", "Not in Euro 2020 squad", "Sandro Tonali was not selected for Italy's Euro 2020 squad."),
+            imp("Gianluigi Buffon", "G. Buffon", "Goalkeeper • ITA", "Retired from Italy in 2018", "Gianluigi Buffon retired from international football in 2018."),
+            imp("Mario Balotelli", "Balotelli", "Striker • ITA", "Not in Euro 2020 squad", "Mario Balotelli was not part of Italy's Euro 2020 squad."),
+            imp("Federico Dimarco", "F. Dimarco", "Defender • ITA", "Italy debut in 2022", "Federico Dimarco made his senior Italy debut in 2022, after Euro 2020.")
+        )
+    ),
+    ConnectionGroup(
+        groupId = "scored_world_cup_hat_trick",
+        connectionTitle = "Scored a FIFA World Cup hat-trick",
+        trioTag = "WC Hat-Trick",
+        clue = "Think of players who netted three goals in a single World Cup match.",
+        trioVerb = "all scored a hat-trick in a FIFA World Cup match",
+        members = listOf(
+            m("Kylian Mbappé", "K. Mbappé", "Forward • FRA"),
+            m("Cristiano Ronaldo", "C. Ronaldo", "Forward • POR"),
+            m("Harry Kane", "H. Kane", "Striker • ENG"),
+            m("Thomas Müller", "T. Müller", "Forward • GER"),
+            m("Gabriel Batistuta", "Batistuta", "Striker • ARG"),
+            m("Miroslav Klose", "M. Klose", "Striker • GER")
+        ),
+        impostors = listOf(
+            imp("Lionel Messi", "L. Messi", "Forward • ARG", "Max 2 goals in a WC match", "Lionel Messi has never scored a hat-trick in a single World Cup match."),
+            imp("Neymar", "Neymar", "Forward • BRA", "No World Cup hat-trick", "Neymar has never scored a hat-trick in a World Cup match."),
+            imp("Ronaldo Nazário", "Ronaldo", "Striker • BRA", "15 WC goals • No hat-trick", "Ronaldo Nazário scored 15 World Cup goals but never a hat-trick in one game."),
+            imp("Zinedine Zidane", "Z. Zidane", "Midfielder • FRA", "Max 2 goals in a WC match", "Zinedine Zidane scored twice in the 1998 final but never a World Cup hat-trick.")
+        )
     )
 )
 
@@ -903,10 +966,10 @@ private fun CandidateSpec.toCandidate(isImpostor: Boolean): ImpostorCandidate =
     )
 
 /**
- * Generates 10 verified distinct cases per connection group (40 groups × 10 = 400 verified cases).
+ * Generates 10 verified distinct cases per connection group (43 groups × 10 = 430 verified cases).
  */
-private fun buildAll400Cases(random: Random): List<ImpostorQuestion> {
-    val allCases = ArrayList<ImpostorQuestion>(400)
+private fun buildAllCases(random: Random): List<ImpostorQuestion> {
+    val allCases = ArrayList<ImpostorQuestion>(connectionGroups.size * 10)
 
     connectionGroups.forEach { group ->
         // Enumerate all valid 3-member combinations from this group
@@ -950,24 +1013,43 @@ private fun buildAll400Cases(random: Random): List<ImpostorQuestion> {
 }
 
 /**
- * Builds all 400 verified Who's the Impostor cases with freshly shuffled 2x2 candidate grids.
+ * Builds all 430 verified Who's the Impostor cases with freshly shuffled 2x2 candidate grids.
  */
 fun generateImpostorQuestions(
     random: Random = Random(System.nanoTime())
-): List<ImpostorQuestion> = buildAll400Cases(random)
+): List<ImpostorQuestion> = buildAllCases(random)
 
 /**
- * Selects [count] random Impostor questions from the 400-case pool, guaranteeing
- * every question in the round tests a distinct hidden connection.
+ * Selects [count] random Impostor questions from the 43-group (430-case) pool,
+ * dynamically picking a random trio and random impostor per group and shuffling
+ * the 2x2 grid so every round has randomized questions, options, and order.
  */
 fun generateImpostorRound(
     count: Int = 10,
     random: Random = Random(System.nanoTime())
 ): List<ImpostorQuestion> =
-    buildAll400Cases(random)
+    connectionGroups
         .shuffled(random)
-        .distinctBy { it.groupId }
         .take(count)
+        .map { group ->
+            val trio = group.members.shuffled(random).take(3)
+            val impSpec = group.impostors.random(random)
+            val trioNames = "${trio[0].shortName}, ${trio[1].shortName}, and ${trio[2].shortName}"
+            val explanation = "$trioNames ${group.trioVerb}. ${impSpec.impostorReason}"
+            val candidates = (trio.map { it.toCandidate(isImpostor = false) } +
+                impSpec.toCandidate(isImpostor = true)).shuffled(random)
+
+            ImpostorQuestion(
+                id = "${group.groupId}_${random.nextInt(100_000)}",
+                groupId = group.groupId,
+                clue = group.clue,
+                connectionTitle = group.connectionTitle,
+                trioTag = group.trioTag,
+                impostorTagline = impSpec.impostorTagline,
+                explanation = explanation,
+                candidates = candidates
+            )
+        }
 
 val impostorQuestions: List<ImpostorQuestion>
     get() = generateImpostorQuestions()
