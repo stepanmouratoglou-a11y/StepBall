@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.stepan.stepball.R
@@ -31,6 +32,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "stepball_stats")
+
+data class GameRecordOutcome(
+    val xpAwarded: Int,
+    val coinsAwarded: Int,
+    val alreadyClaimedToday: Boolean
+)
 
 class UserStatsRepository(
     private val context: Context,
@@ -58,6 +65,10 @@ class UserStatsRepository(
         val TOTAL_CORRECT = intPreferencesKey("total_correct")
         val TOTAL_QUESTIONS = intPreferencesKey("total_questions")
         val DAILY_WINS = intPreferencesKey("daily_wins")
+        val TROPHIES = intPreferencesKey("trophies")
+        val COINS = intPreferencesKey("coins")
+        val DAILY_REWARD_DATE = stringPreferencesKey("daily_reward_date")
+        val DAILY_REWARDED_MODES = stringPreferencesKey("daily_rewarded_modes")
 
         fun modeRounds(id: String) = intPreferencesKey("mode_${id}_rounds")
         fun modeBestScore(id: String) = intPreferencesKey("mode_${id}_best")
@@ -85,7 +96,8 @@ class UserStatsRepository(
         ModeMeta("top_5", "Top 5", R.drawable.ic_top_5, isPrimaryAccent = false),
         ModeMeta("score", "Guess The Score", R.drawable.ic_scoreboard, isPrimaryAccent = true),
         ModeMeta("tiki_taka", "Tiki Taka", R.drawable.ic_tiki_taka, isPrimaryAccent = true),
-        ModeMeta("find_imposter", "Find the Imposter", R.drawable.ic_impostor, isPrimaryAccent = false)
+        ModeMeta("find_imposter", "Find the Imposter", R.drawable.ic_impostor, isPrimaryAccent = false),
+        ModeMeta("road_to_final", "Road to the Final", R.drawable.ic_shield, isPrimaryAccent = true)
     )
 
     /**
@@ -140,10 +152,71 @@ class UserStatsRepository(
             val docRef = firestore.collection(COLLECTION_USERS).document(uid)
             val existing = docRef.get().awaitTask()
             if (existing.exists()) {
-                // Firestore already has this user's source-of-truth document; do NOT overwrite stats!
-                // Only backfill missing cloud photo/banner if the user already picked one locally.
-                val localProfile = mapPrefsToUserStats(context.dataStore.data.first()).profile
-                val mediaUpdates = hashMapOf<String, Any>()
+                // Firestore already has this user's source-of-truth document; do NOT overwrite existing stats!
+                // Backfill only fields that are missing (handles older docs or sub-field writes arriving first).
+                val localPrefs = context.dataStore.data.first()
+                val localStats = mapPrefsToUserStats(localPrefs)
+                val localProfile = localStats.profile
+                val fallbackDisplayName = localProfile.displayName
+                    .ifBlank { authDisplayName.orEmpty() }
+                    .ifBlank { authEmail?.substringBefore("@").orEmpty() }
+                    .ifBlank { "Player" }
+                val fallbackInitials = localProfile.initials
+                    .ifBlank { computeInitials(fallbackDisplayName) }
+                val fallbackUsername = localProfile.username
+                    .trim()
+                    .removePrefix("@")
+                    .lowercase()
+                    .ifBlank {
+                        authEmail?.substringBefore("@")?.lowercase()
+                            ?.replace(Regex("[^a-z0-9_]"), "").orEmpty()
+                    }
+                    .ifBlank { fallbackDisplayName.lowercase().replace(Regex("[^a-z0-9_]"), "") }
+                    .ifBlank { "player" }
+
+                val backfillUpdates = hashMapOf<String, Any>()
+                if (!existing.contains("uid")) {
+                    backfillUpdates["uid"] = uid
+                }
+                if (existing.getString("displayName").isNullOrBlank()) {
+                    backfillUpdates["displayName"] = fallbackDisplayName
+                }
+                if (existing.getString("initials").isNullOrBlank()) {
+                    backfillUpdates["initials"] = fallbackInitials
+                }
+                if (existing.getString("username").isNullOrBlank()) {
+                    backfillUpdates["username"] = fallbackUsername
+                }
+                if (!existing.contains("playerTitle")) {
+                    backfillUpdates["playerTitle"] = localProfile.playerTitle
+                }
+                if (!existing.contains("favoriteClub")) {
+                    backfillUpdates["favoriteClub"] = localProfile.favoriteClub
+                }
+                if (!existing.contains("bio")) {
+                    backfillUpdates["bio"] = localProfile.bio
+                }
+                if (!existing.contains("bannerTheme")) {
+                    backfillUpdates["bannerTheme"] = localProfile.bannerTheme.name
+                }
+                if (!existing.contains("showOnLeaderboard")) {
+                    backfillUpdates["showOnLeaderboard"] = localProfile.showOnLeaderboard
+                }
+                if (!existing.contains("publicProfile")) {
+                    backfillUpdates["publicProfile"] = localProfile.publicProfile
+                }
+                if (!existing.contains("level")) {
+                    backfillUpdates["level"] = localStats.currentLevel
+                }
+                if (!existing.contains("xp")) {
+                    backfillUpdates["xp"] = localStats.totalXp
+                }
+                if (!existing.contains("streakDays")) {
+                    backfillUpdates["streakDays"] = localStats.streakDays
+                }
+                if (!existing.contains("friends")) {
+                    backfillUpdates["friends"] = emptyList<String>()
+                }
                 if (existing.getString("profilePhotoData").isNullOrBlank() &&
                     !localProfile.profilePhotoPath.isNullOrBlank()
                 ) {
@@ -152,7 +225,7 @@ class UserStatsRepository(
                         maxDimension = ProfileImageStorage.CLOUD_AVATAR_MAX_PX,
                         quality = ProfileImageStorage.CLOUD_AVATAR_QUALITY
                     )?.let { encoded ->
-                        mediaUpdates["profilePhotoData"] = encoded
+                        backfillUpdates["profilePhotoData"] = encoded
                         UserPhotoCache.put(uid, encoded)
                     }
                 }
@@ -164,17 +237,52 @@ class UserStatsRepository(
                         maxDimension = ProfileImageStorage.CLOUD_BANNER_MAX_PX,
                         quality = ProfileImageStorage.CLOUD_BANNER_QUALITY
                     )?.let { encoded ->
-                        mediaUpdates["bannerImageData"] = encoded
+                        backfillUpdates["bannerImageData"] = encoded
                     }
                 }
-                if (mediaUpdates.isNotEmpty()) {
-                    docRef.set(mediaUpdates, SetOptions.merge()).awaitTask()
+                if (!existing.contains("trophies")) {
+                    backfillUpdates["trophies"] = localStats.trophies
+                }
+                if (!existing.contains("coins")) {
+                    backfillUpdates["coins"] = localStats.coins
+                }
+                if (!existing.contains("totalCorrect")) {
+                    backfillUpdates["totalCorrect"] = localPrefs[Keys.TOTAL_CORRECT] ?: 0
+                }
+                if (!existing.contains("totalQuestions")) {
+                    backfillUpdates["totalQuestions"] = localPrefs[Keys.TOTAL_QUESTIONS] ?: 0
+                }
+                if (!existing.contains("accuracyPercent")) {
+                    backfillUpdates["accuracyPercent"] = localStats.accuracyPercent
+                }
+                if (!existing.contains("lastPlayedDate")) {
+                    backfillUpdates["lastPlayedDate"] = localStats.lastPlayedDate
+                }
+                if (!existing.contains("bestStreak")) {
+                    backfillUpdates["bestStreak"] = localStats.bestStreak
+                }
+                if (!existing.contains("gamesPlayed")) {
+                    backfillUpdates["gamesPlayed"] = localStats.gamesPlayed
+                }
+                if (!existing.contains("dailyWins")) {
+                    backfillUpdates["dailyWins"] = localStats.dailyWins
+                }
+                if (!existing.contains("dailyRewardDate")) {
+                    backfillUpdates["dailyRewardDate"] = LocalDate.now().toString()
+                }
+                if (!existing.contains("dailyRewardedModes")) {
+                    backfillUpdates["dailyRewardedModes"] = localStats.dailyRewardedModes.sorted()
+                }
+                if (backfillUpdates.isNotEmpty()) {
+                    backfillUpdates["updatedAt"] = FieldValue.serverTimestamp()
+                    docRef.set(backfillUpdates, SetOptions.merge()).awaitTask()
                 }
                 return
             }
 
             // First-time sign-in: read actual persisted DataStore values (not empty initial state)
-            val localStats = mapPrefsToUserStats(context.dataStore.data.first())
+            val localPrefs = context.dataStore.data.first()
+            val localStats = mapPrefsToUserStats(localPrefs)
             val profile = localStats.profile
 
             val displayName = profile.displayName
@@ -211,16 +319,145 @@ class UserStatsRepository(
                 "xp" to localStats.totalXp,
                 "streakDays" to localStats.streakDays,
                 "bestStreak" to localStats.bestStreak,
+                "lastPlayedDate" to localStats.lastPlayedDate,
                 "gamesPlayed" to localStats.gamesPlayed,
+                "totalCorrect" to (localPrefs[Keys.TOTAL_CORRECT] ?: 0),
+                "totalQuestions" to (localPrefs[Keys.TOTAL_QUESTIONS] ?: 0),
+                "accuracyPercent" to localStats.accuracyPercent,
                 "dailyWins" to localStats.dailyWins,
-                "friends" to emptyList<String>()
+                "trophies" to localStats.trophies,
+                "coins" to localStats.coins,
+                "dailyRewardDate" to LocalDate.now().toString(),
+                "dailyRewardedModes" to localStats.dailyRewardedModes.sorted(),
+                "friends" to emptyList<String>(),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
             )
+            allModes.forEach { meta ->
+                val rounds = localPrefs[Keys.modeRounds(meta.id)] ?: 0
+                if (rounds > 0) {
+                    initialData["mode_${meta.id}_rounds"] = rounds
+                    initialData["mode_${meta.id}_best"] = localPrefs[Keys.modeBestScore(meta.id)] ?: 0
+                    initialData["mode_${meta.id}_correct"] = localPrefs[Keys.modeCorrect(meta.id)] ?: 0
+                    initialData["mode_${meta.id}_questions"] = localPrefs[Keys.modeQuestions(meta.id)] ?: 0
+                }
+            }
 
             docRef.set(initialData, SetOptions.merge()).awaitTask()
             Log.d(TAG, "Initialized new Firestore document users/$uid (@$username)")
         }.onFailure { err ->
             Log.e(TAG, "ensureRemoteUserInitialized failed for uid=$uid", err)
         }
+    }
+
+    /**
+     * Awards StepHub trophies locally and atomically in Firestore (`users/{uid}.trophies`).
+     */
+    suspend fun awardTrophies(deltaTrophies: Int, uid: String? = null) {
+        if (deltaTrophies <= 0) return
+        context.dataStore.edit { prefs ->
+            prefs[Keys.TROPHIES] = (prefs[Keys.TROPHIES] ?: 0) + deltaTrophies
+        }
+        if (!uid.isNullOrBlank()) {
+            runCatching {
+                val docRef = firestore.collection(COLLECTION_USERS).document(uid)
+                firestore.runTransaction { tx ->
+                    val snap = tx.get(docRef)
+                    val prev = snap.getLong("trophies")?.toInt() ?: 0
+                    tx.set(
+                        docRef,
+                        mapOf(
+                            "trophies" to (prev + deltaTrophies),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        ),
+                        SetOptions.merge()
+                    )
+                }.awaitTask()
+            }.onFailure { err ->
+                Log.w(TAG, "awardTrophies sync failed for uid=$uid", err)
+            }
+        }
+    }
+
+    /**
+     * Awards StepCoins locally and atomically in Firestore (`users/{uid}.coins`).
+     */
+    suspend fun awardCoins(deltaCoins: Int, uid: String? = null) {
+        if (deltaCoins <= 0) return
+        val localBefore = context.dataStore.data.first()[Keys.COINS] ?: STARTING_COINS
+        context.dataStore.edit { prefs ->
+            prefs[Keys.COINS] = (prefs[Keys.COINS] ?: STARTING_COINS) + deltaCoins
+        }
+        if (!uid.isNullOrBlank()) {
+            runCatching {
+                val docRef = firestore.collection(COLLECTION_USERS).document(uid)
+                firestore.runTransaction { tx ->
+                    val snap = tx.get(docRef)
+                    val prev = snap.getLong("coins")?.toInt() ?: localBefore
+                    tx.set(
+                        docRef,
+                        mapOf(
+                            "coins" to (prev + deltaCoins),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        ),
+                        SetOptions.merge()
+                    )
+                }.awaitTask()
+            }.onFailure { err ->
+                Log.w(TAG, "awardCoins sync failed for uid=$uid", err)
+            }
+        }
+    }
+
+    /**
+     * Spends StepCoins atomically for Club Builder upgrades & unlocks.
+     * Returns `true` if the player had enough coins and the deduction succeeded.
+     */
+    suspend fun spendCoins(cost: Int, uid: String? = null): Boolean {
+        if (cost <= 0) return true
+        if (!uid.isNullOrBlank()) {
+            val localBefore = context.dataStore.data.first()[Keys.COINS] ?: STARTING_COINS
+            val remoteResult = runCatching {
+                val docRef = firestore.collection(COLLECTION_USERS).document(uid)
+                firestore.runTransaction { tx ->
+                    val snap = tx.get(docRef)
+                    val current = snap.getLong("coins")?.toInt() ?: localBefore
+                    if (current < cost) {
+                        -1
+                    } else {
+                        val updated = current - cost
+                        tx.set(
+                            docRef,
+                            mapOf(
+                                "coins" to updated,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            ),
+                            SetOptions.merge()
+                        )
+                        updated
+                    }
+                }.awaitTask()
+            }
+            if (remoteResult.isSuccess) {
+                val updatedBalance = remoteResult.getOrDefault(-1)
+                if (updatedBalance < 0) return false
+                context.dataStore.edit { prefs ->
+                    prefs[Keys.COINS] = updatedBalance
+                }
+                return true
+            }
+            Log.w(TAG, "spendCoins remote transaction failed, falling back to local balance", remoteResult.exceptionOrNull())
+        }
+
+        var deducted = false
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.COINS] ?: STARTING_COINS
+            if (current >= cost) {
+                prefs[Keys.COINS] = current - cost
+                deducted = true
+            }
+        }
+        return deducted
     }
 
     /**
@@ -234,20 +471,52 @@ class UserStatsRepository(
         totalQuestions: Int,
         xpEarned: Int,
         uid: String? = null,
-        isDailyChallenge: Boolean = false
-    ) {
+        isDailyChallenge: Boolean = false,
+        isOfflineMode: Boolean = false,
+        coinRewardOverride: Int? = null
+    ): GameRecordOutcome {
         val today = LocalDate.now()
+        val todayStr = today.toString()
+        val matchCoinsEarned = coinRewardOverride
+            ?: ((correctAnswers * 10) +
+                if (totalQuestions > 0 && correctAnswers * 10 >= totalQuestions * 7) 40 else 0)
+
+        var finalOutcome = GameRecordOutcome(
+            xpAwarded = xpEarned,
+            coinsAwarded = matchCoinsEarned,
+            alreadyClaimedToday = false
+        )
 
         // 1. Update local DataStore cache
         context.dataStore.edit { prefs ->
+            val localResolution = resolveOfflineDailyReward(
+                modeId = modeId,
+                isOfflineMode = isOfflineMode,
+                xpEarned = xpEarned,
+                coinsEarned = matchCoinsEarned,
+                storedDate = prefs[Keys.DAILY_REWARD_DATE],
+                storedModes = parseModeSet(prefs[Keys.DAILY_REWARDED_MODES]),
+                todayDate = todayStr
+            )
+            finalOutcome = GameRecordOutcome(
+                xpAwarded = localResolution.xpAwarded,
+                coinsAwarded = localResolution.coinsAwarded,
+                alreadyClaimedToday = localResolution.alreadyClaimedToday
+            )
+
             var level = prefs[Keys.LEVEL] ?: 1
-            var xp = (prefs[Keys.CURRENT_XP] ?: 0) + xpEarned
+            var xp = (prefs[Keys.CURRENT_XP] ?: 0) + localResolution.xpAwarded
             while (xp >= xpRequiredForLevel(level)) {
                 xp -= xpRequiredForLevel(level)
                 level += 1
             }
             prefs[Keys.LEVEL] = level
             prefs[Keys.CURRENT_XP] = xp
+            prefs[Keys.COINS] = (prefs[Keys.COINS] ?: STARTING_COINS) + localResolution.coinsAwarded
+            if (isOfflineMode) {
+                prefs[Keys.DAILY_REWARD_DATE] = todayStr
+                prefs[Keys.DAILY_REWARDED_MODES] = localResolution.updatedModesToday.sorted().joinToString(",")
+            }
 
             val lastPlayedStr = prefs[Keys.LAST_PLAYED_DATE]
             val currentStreak = prefs[Keys.STREAK_DAYS] ?: 0
@@ -255,7 +524,7 @@ class UserStatsRepository(
 
             prefs[Keys.STREAK_DAYS] = newStreak
             prefs[Keys.BEST_STREAK] = maxOf(prefs[Keys.BEST_STREAK] ?: 0, newStreak)
-            prefs[Keys.LAST_PLAYED_DATE] = today.toString()
+            prefs[Keys.LAST_PLAYED_DATE] = todayStr
 
             prefs[Keys.GAMES_PLAYED] = (prefs[Keys.GAMES_PLAYED] ?: 0) + 1
             prefs[Keys.TOTAL_CORRECT] = (prefs[Keys.TOTAL_CORRECT] ?: 0) + correctAnswers
@@ -275,14 +544,29 @@ class UserStatsRepository(
         if (!uid.isNullOrBlank()) {
             runCatching {
                 val docRef = firestore.collection(COLLECTION_USERS).document(uid)
-                firestore.runTransaction { tx ->
+                val remoteOutcome = firestore.runTransaction { tx ->
                     val snap = tx.get(docRef)
+                    val remoteStoredDate = snap.getString("dailyRewardDate")
+                    val remoteStoredModes = (snap.get("dailyRewardedModes") as? List<*>)
+                        ?.filterIsInstance<String>()
+                        ?.toSet()
+                        .orEmpty()
+                    val remoteResolution = resolveOfflineDailyReward(
+                        modeId = modeId,
+                        isOfflineMode = isOfflineMode,
+                        xpEarned = xpEarned,
+                        coinsEarned = matchCoinsEarned,
+                        storedDate = remoteStoredDate,
+                        storedModes = remoteStoredModes,
+                        todayDate = todayStr
+                    )
+
                     val prevTotalXp = (snap.getLong("xp")?.toInt())
                         ?: run {
                             val lvl = snap.getLong("level")?.toInt() ?: 1
                             cumulativeXpFor(lvl, 0)
                         }
-                    val newTotalXp = (prevTotalXp + xpEarned).coerceAtLeast(0)
+                    val newTotalXp = (prevTotalXp + remoteResolution.xpAwarded).coerceAtLeast(0)
                     val (newLevel, _) = levelAndProgressFromTotalXp(newTotalXp)
 
                     val lastPlayedStr = snap.getString("lastPlayedDate")
@@ -291,8 +575,14 @@ class UserStatsRepository(
                     val newBestStreak = maxOf(snap.getLong("bestStreak")?.toInt() ?: 0, newStreak)
 
                     val newGamesPlayed = (snap.getLong("gamesPlayed")?.toInt() ?: 0) + 1
+                    val newCoins = (snap.getLong("coins")?.toInt() ?: STARTING_COINS) + remoteResolution.coinsAwarded
                     val newTotalCorrect = (snap.getLong("totalCorrect")?.toInt() ?: 0) + correctAnswers
                     val newTotalQuestions = (snap.getLong("totalQuestions")?.toInt() ?: 0) + totalQuestions
+                    val newAccuracyPercent = if (newTotalQuestions > 0) {
+                        ((newTotalCorrect.toFloat() / newTotalQuestions) * 100).toInt()
+                    } else {
+                        0
+                    }
                     val prevDailyWins = snap.getLong("dailyWins")?.toInt() ?: 0
                     val newDailyWins = if (isDailyChallenge && correctAnswers > 0) {
                         prevDailyWins + 1
@@ -311,22 +601,36 @@ class UserStatsRepository(
                         "level" to newLevel,
                         "streakDays" to newStreak,
                         "bestStreak" to newBestStreak,
-                        "lastPlayedDate" to today.toString(),
+                        "lastPlayedDate" to todayStr,
                         "gamesPlayed" to newGamesPlayed,
+                        "coins" to newCoins,
                         "totalCorrect" to newTotalCorrect,
                         "totalQuestions" to newTotalQuestions,
+                        "accuracyPercent" to newAccuracyPercent,
                         "dailyWins" to newDailyWins,
+                        "updatedAt" to FieldValue.serverTimestamp(),
                         roundsKey to ((snap.getLong(roundsKey)?.toInt() ?: 0) + 1),
                         bestKey to maxOf(snap.getLong(bestKey)?.toInt() ?: 0, correctAnswers),
                         correctKey to ((snap.getLong(correctKey)?.toInt() ?: 0) + correctAnswers),
                         questionsKey to ((snap.getLong(questionsKey)?.toInt() ?: 0) + totalQuestions)
                     )
+                    if (isOfflineMode) {
+                        updates["dailyRewardDate"] = todayStr
+                        updates["dailyRewardedModes"] = remoteResolution.updatedModesToday.sorted()
+                    }
                     tx.set(docRef, updates, SetOptions.merge())
+                    GameRecordOutcome(
+                        xpAwarded = remoteResolution.xpAwarded,
+                        coinsAwarded = remoteResolution.coinsAwarded,
+                        alreadyClaimedToday = remoteResolution.alreadyClaimedToday
+                    )
                 }.awaitTask()
+                finalOutcome = remoteOutcome
             }.onFailure { err ->
                 Log.e(TAG, "Failed to update Firestore game result for uid=$uid", err)
             }
         }
+        return finalOutcome
     }
 
     /**
@@ -387,7 +691,8 @@ class UserStatsRepository(
                     "profilePhotoData" to cloudPhoto,
                     "bannerImageData" to cloudBanner,
                     "showOnLeaderboard" to profile.showOnLeaderboard,
-                    "publicProfile" to profile.publicProfile
+                    "publicProfile" to profile.publicProfile,
+                    "updatedAt" to FieldValue.serverTimestamp()
                 )
                 firestore.collection(COLLECTION_USERS)
                     .document(uid)
@@ -471,6 +776,13 @@ class UserStatsRepository(
             )
         }
 
+        val todayStr = today.toString()
+        val dailyRewardedModes = if (prefs[Keys.DAILY_REWARD_DATE] == todayStr) {
+            parseModeSet(prefs[Keys.DAILY_REWARDED_MODES])
+        } else {
+            emptySet()
+        }
+
         return UserStats(
             currentLevel = level,
             currentXp = currentXp,
@@ -483,6 +795,9 @@ class UserStatsRepository(
             gamesPlayed = gamesPlayed,
             accuracyPercent = accuracy,
             dailyWins = dailyWins,
+            trophies = prefs[Keys.TROPHIES] ?: 0,
+            coins = prefs[Keys.COINS] ?: STARTING_COINS,
+            dailyRewardedModes = dailyRewardedModes,
             modeStats = modeStats,
             profile = profile
         )
@@ -614,6 +929,17 @@ class UserStatsRepository(
             }
         }
 
+        val todayStr = LocalDate.now().toString()
+        val remoteRewardDate = doc.getString("dailyRewardDate")
+        val dailyRewardedModes = when {
+            remoteRewardDate == todayStr -> (doc.get("dailyRewardedModes") as? List<*>)
+                ?.filterIsInstance<String>()
+                ?.toSet()
+                .orEmpty()
+            remoteRewardDate != null -> emptySet()
+            else -> localFallback.dailyRewardedModes
+        }
+
         return UserStats(
             name = displayName.ifBlank { "Player" },
             initials = initials.ifBlank { "PL" },
@@ -628,6 +954,9 @@ class UserStatsRepository(
             gamesPlayed = gamesPlayed,
             accuracyPercent = accuracy,
             dailyWins = dailyWins,
+            trophies = doc.getLong("trophies")?.toInt() ?: localFallback.trophies,
+            coins = doc.getLong("coins")?.toInt() ?: localFallback.coins,
+            dailyRewardedModes = dailyRewardedModes,
             modeStats = modeStats,
             profile = mergedProfile
         )
@@ -676,9 +1005,73 @@ class UserStatsRepository(
         }
     }
 
+    private fun parseModeSet(raw: String?): Set<String> =
+        raw.orEmpty()
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .toSet()
+
     companion object {
         private const val TAG = "UserStatsRepository"
         private const val COLLECTION_USERS = "users"
+        const val STARTING_COINS = 150
+        const val ONLINE_WIN_COINS = 60
+        const val ONLINE_DRAW_COINS = 25
+        const val ONLINE_PLAY_COINS = 15
+
+        fun onlineMatchCoins(won: Boolean, draw: Boolean = false): Int = when {
+            won -> ONLINE_WIN_COINS
+            draw -> ONLINE_DRAW_COINS
+            else -> ONLINE_PLAY_COINS
+        }
+
+        data class DailyRewardResolution(
+            val xpAwarded: Int,
+            val coinsAwarded: Int,
+            val alreadyClaimedToday: Boolean,
+            val updatedModesToday: Set<String>
+        )
+
+        /**
+         * Prevents offline XP & StepCoin farming: each offline game mode grants full XP and StepCoins
+         * on its first completion per day; repeat offline runs on the same day still record stats/best
+         * scores in Practice Mode with 0 XP and 0 StepCoins until the next day.
+         */
+        fun resolveOfflineDailyReward(
+            modeId: String,
+            isOfflineMode: Boolean,
+            xpEarned: Int,
+            coinsEarned: Int,
+            storedDate: String?,
+            storedModes: Set<String>,
+            todayDate: String
+        ): DailyRewardResolution {
+            val activeToday = if (storedDate == todayDate) storedModes else emptySet()
+            if (!isOfflineMode) {
+                return DailyRewardResolution(
+                    xpAwarded = xpEarned,
+                    coinsAwarded = coinsEarned,
+                    alreadyClaimedToday = false,
+                    updatedModesToday = activeToday
+                )
+            }
+            return if (modeId in activeToday) {
+                DailyRewardResolution(
+                    xpAwarded = 0,
+                    coinsAwarded = 0,
+                    alreadyClaimedToday = true,
+                    updatedModesToday = activeToday
+                )
+            } else {
+                DailyRewardResolution(
+                    xpAwarded = xpEarned,
+                    coinsAwarded = coinsEarned,
+                    alreadyClaimedToday = false,
+                    updatedModesToday = activeToday + modeId
+                )
+            }
+        }
     }
 }
 

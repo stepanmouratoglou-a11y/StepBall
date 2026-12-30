@@ -84,6 +84,7 @@ import com.stepan.stepball.data.normalizeTop5Text
 import com.stepan.stepball.data.searchTop5Players
 import com.stepan.stepball.model.Top5Entry
 import com.stepan.stepball.model.Top5Question
+import com.stepan.stepball.ui.components.ReportProblemButton
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Error
 import com.stepan.stepball.ui.theme.ErrorContainer
@@ -131,6 +132,7 @@ fun Top5Screen(
     onCloseClick: () -> Unit,
     roundSeed: Long? = null,
     onProgressUpdate: ((answered: Int, correct: Int) -> Unit)? = null,
+    isPracticeMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -208,17 +210,29 @@ fun Top5Screen(
         guessedNames = guessedNames + playerName
         searchQuery = ""
 
-        val matched = currentQuestion.findRankEntry(playerName, ::normalizeTop5Text)
-        if (matched != null && matched.rank !in revealedRanks) {
+        val matchedEntries = currentQuestion
+            .findAllMatchingEntries(playerName, ::normalizeTop5Text)
+            .filter { it.rank !in revealedRanks }
+        if (matchedEntries.isNotEmpty()) {
             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-            val newRevealed = revealedRanks + matched.rank
+            val newRevealed = revealedRanks + matchedEntries.map { it.rank }
             revealedRanks = newRevealed
-            feedback = GuessFeedback(
-                isHit = true,
-                message = "${matched.name} revealed at #${matched.rank}!",
-                tag = matched.statLabel
-            )
-            if (newRevealed.size == 5) {
+            val primaryMatch = matchedEntries.first()
+            feedback = if (matchedEntries.size == 1) {
+                GuessFeedback(
+                    isHit = true,
+                    message = "${primaryMatch.name} revealed at #${primaryMatch.rank}!",
+                    tag = primaryMatch.statLabel
+                )
+            } else {
+                val ranksLabel = matchedEntries.joinToString(" & ") { "#${it.rank}" }
+                GuessFeedback(
+                    isHit = true,
+                    message = "${primaryMatch.name} revealed at $ranksLabel!",
+                    tag = "${matchedEntries.size}× Hit!"
+                )
+            }
+            if (newRevealed.size >= currentQuestion.entries.size) {
                 roundEndedReason = "won"
             }
         } else {
@@ -245,7 +259,9 @@ fun Top5Screen(
         }
     }
 
-    val earnedXp = if (revealedRanks.size == 5) {
+    val earnedXp = if (isPracticeMode) {
+        0
+    } else if (revealedRanks.size >= currentQuestion.entries.size) {
         xpReward
     } else {
         revealedRanks.size * xpPerHit
@@ -255,7 +271,7 @@ fun Top5Screen(
         modifier = modifier
             .fillMaxSize()
             .background(SurfaceBg)
-            .statusBarsPadding()
+            .then(if (roundSeed == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
             .imePadding()
             .padding(horizontal = AppSpacing.PageMargin, vertical = AppSpacing.GutterMd)
@@ -298,27 +314,37 @@ fun Top5Screen(
                 )
             }
 
-            Surface(
-                shape = FullRoundedShape,
-                color = if (timeLeft <= 10) ErrorContainer else Secondary95,
-                border = BorderStroke(1.dp, if (timeLeft <= 10) Error else OutlineVariant)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ReportProblemButton(
+                    modeId = "top_5",
+                    modeTitle = "Top 5",
+                    questionSummary = "${currentQuestion.id}: ${currentQuestion.prompt}"
+                )
+                Surface(
+                    shape = FullRoundedShape,
+                    color = if (timeLeft <= 10) ErrorContainer else Secondary95,
+                    border = BorderStroke(1.dp, if (timeLeft <= 10) Error else OutlineVariant)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = null,
-                        tint = if (timeLeft <= 10) Error else Secondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "${timeLeft}s",
-                        style = MonoSmall,
-                        color = if (timeLeft <= 10) OnErrorContainer else Secondary10
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = null,
+                            tint = if (timeLeft <= 10) Error else Secondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${timeLeft}s",
+                            style = MonoSmall,
+                            color = if (timeLeft <= 10) OnErrorContainer else Secondary10
+                        )
+                    }
                 }
             }
         }
@@ -732,6 +758,7 @@ fun Top5Screen(
             revealedRanks = revealedRanks,
             strikes = strikes,
             earnedXp = earnedXp,
+            isPracticeMode = isPracticeMode,
             reason = roundEndedReason.orEmpty(),
             isOnlineDuel = isOnlineDuel,
             onPlayAgain = {
@@ -917,6 +944,7 @@ private fun Top5EndDialog(
     revealedRanks: Set<Int>,
     strikes: Int,
     earnedXp: Int,
+    isPracticeMode: Boolean,
     reason: String,
     isOnlineDuel: Boolean,
     onPlayAgain: () -> Unit,
@@ -929,11 +957,12 @@ private fun Top5EndDialog(
         "timeout" -> "Time's Up!"
         else -> "Round Revealed"
     }
+    val rewardSuffix = if (isPracticeMode) "Practice • Daily XP claimed" else "+$earnedXp XP"
     val subtitleText = when (reason) {
-        "won" -> "You revealed all 5 with $strikes strike${if (strikes == 1) "" else "s"} • +$earnedXp XP"
-        "strikes" -> "You found ${revealedRanks.size} of 5 before 3 strikes • +$earnedXp XP"
-        "timeout" -> "You found ${revealedRanks.size} of 5 before time ran out • +$earnedXp XP"
-        else -> "You found ${revealedRanks.size} of 5 • +$earnedXp XP"
+        "won" -> "You revealed all 5 with $strikes strike${if (strikes == 1) "" else "s"} • $rewardSuffix"
+        "strikes" -> "You found ${revealedRanks.size} of 5 before 3 strikes • $rewardSuffix"
+        "timeout" -> "You found ${revealedRanks.size} of 5 before time ran out • $rewardSuffix"
+        else -> "You found ${revealedRanks.size} of 5 • $rewardSuffix"
     }
 
     Dialog(

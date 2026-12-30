@@ -85,6 +85,7 @@ import com.stepan.stepball.model.JerseyStyle
 import com.stepan.stepball.model.LineupPlayer
 import com.stepan.stepball.ui.components.FloatingXpBurst
 import com.stepan.stepball.ui.components.QuizComboStreakBadge
+import com.stepan.stepball.ui.components.ReportProblemButton
 import com.stepan.stepball.ui.components.rememberWrongAnswerShakeOffset
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Error
@@ -236,7 +237,7 @@ fun MixedQuizScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
+            .then(if (roundSeed == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
             .padding(horizontal = AppSpacing.PageMargin, vertical = AppSpacing.GutterMd)
     ) {
@@ -278,27 +279,37 @@ fun MixedQuizScreen(
                 )
             }
 
-            Surface(
-                shape = FullRoundedShape,
-                color = if (timeLeft <= 5) ErrorContainer else Secondary95,
-                border = BorderStroke(1.dp, if (timeLeft <= 5) Error else OutlineVariant)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ReportProblemButton(
+                    modeId = "mixed",
+                    modeTitle = "All-In Mixed (${currentItem.modeLabel})",
+                    questionSummary = "Q${currentIndex + 1} [${currentItem.modeLabel}] (${currentItem.uniqueKey})"
+                )
+                Surface(
+                    shape = FullRoundedShape,
+                    color = if (timeLeft <= 5) ErrorContainer else Secondary95,
+                    border = BorderStroke(1.dp, if (timeLeft <= 5) Error else OutlineVariant)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = null,
-                        tint = if (timeLeft <= 5) Error else Secondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "${timeLeft}s",
-                        style = MonoSmall,
-                        color = if (timeLeft <= 5) OnErrorContainer else Secondary10
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = null,
+                            tint = if (timeLeft <= 5) Error else Secondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${timeLeft}s",
+                            style = MonoSmall,
+                            color = if (timeLeft <= 5) OnErrorContainer else Secondary10
+                        )
+                    }
                 }
             }
         }

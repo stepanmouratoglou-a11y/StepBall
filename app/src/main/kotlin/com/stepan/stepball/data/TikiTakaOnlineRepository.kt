@@ -59,6 +59,7 @@ class TikiTakaOnlineRepository(
             "winner" to "",
             "winReason" to "",
             "lastEvent" to "",
+            "createdAtMs" to now,
             "createdAt" to FieldValue.serverTimestamp()
         )
 
@@ -83,6 +84,10 @@ class TikiTakaOnlineRepository(
             .documents
 
         for (doc in openRooms) {
+            if (PrivateRoomRepository.isUnstartedRoomExpired(doc)) {
+                roomsCollection.document(doc.id).update("status", PrivateRoomRepository.STATUS_EXPIRED)
+                continue
+            }
             val hostUid = doc.getString("hostUid").orEmpty()
             val guestUid = doc.getString("guestUid").orEmpty()
             if (hostUid.isNotBlank() && hostUid != uid && guestUid.isBlank()) {
@@ -115,8 +120,8 @@ class TikiTakaOnlineRepository(
         val docRef = roomsCollection.document(code)
         firestore.runTransaction { tx ->
             val snap = tx.get(docRef)
-            if (!snap.exists()) {
-                throw IllegalStateException("Room $code not found.")
+            if (!snap.exists() || PrivateRoomRepository.isUnstartedRoomExpired(snap)) {
+                throw IllegalStateException("Room $code has expired or was closed by the host.")
             }
             val hostUid = snap.getString("hostUid").orEmpty()
             val existingGuestUid = snap.getString("guestUid").orEmpty()
@@ -192,8 +197,8 @@ class TikiTakaOnlineRepository(
 
         firestore.runTransaction { tx ->
             val snap = tx.get(docRef)
-            if (!snap.exists()) {
-                throw IllegalStateException("Room $code not found.")
+            if (!snap.exists() || PrivateRoomRepository.isUnstartedRoomExpired(snap)) {
+                throw IllegalStateException("Room $code has expired or was closed by the host.")
             }
             val room = snap.toTikiTakaRoom()
             if (room.status != STATUS_PLAYING) {

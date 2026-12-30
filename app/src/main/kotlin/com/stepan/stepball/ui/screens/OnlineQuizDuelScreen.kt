@@ -352,16 +352,22 @@ fun OnlineQuizDuelScreen(
                             }
                         }
 
-                        // Quick live reactions row (creative touch)
+                        // Quick live reactions row (fixed height so tapping reactions never shifts the quiz)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(28.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 listOf("🔥", "👏", "⚽", "🤯").forEach { emoji ->
                                     Surface(
                                         modifier = Modifier
+                                            .height(26.dp)
                                             .clip(FullRoundedShape)
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -378,32 +384,51 @@ fun OnlineQuizDuelScreen(
                                         color = SurfaceContainerLow,
                                         border = BorderStroke(1.dp, OutlineVariant)
                                     ) {
-                                        Text(
-                                            text = emoji,
-                                            fontSize = 13.sp,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = emoji,
+                                                fontSize = 13.sp,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
 
-                            AnimatedVisibility(
-                                visible = activeToastReaction != null,
-                                enter = fadeIn(),
-                                exit = fadeOut()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 8.dp),
+                                contentAlignment = Alignment.CenterEnd
                             ) {
-                                activeToastReaction?.let { bubble ->
-                                    Surface(
-                                        shape = FullRoundedShape,
-                                        color = Secondary95,
-                                        border = BorderStroke(1.dp, OutlineVariant)
-                                    ) {
-                                        Text(
-                                            text = bubble,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Secondary10,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = activeToastReaction != null,
+                                    enter = fadeIn(),
+                                    exit = fadeOut()
+                                ) {
+                                    activeToastReaction?.let { bubble ->
+                                        Surface(
+                                            modifier = Modifier.height(26.dp),
+                                            shape = FullRoundedShape,
+                                            color = Secondary95,
+                                            border = BorderStroke(1.dp, OutlineVariant)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.padding(horizontal = 8.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = bubble,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Secondary10,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

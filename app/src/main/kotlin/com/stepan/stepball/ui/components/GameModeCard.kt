@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,7 +53,11 @@ import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.OnSurface
 import com.stepan.stepball.ui.theme.OnSurfaceVariant
 import com.stepan.stepball.ui.theme.OutlineVariant
+import com.stepan.stepball.ui.theme.Secondary10
+import com.stepan.stepball.ui.theme.Secondary95
 import com.stepan.stepball.ui.theme.SurfaceContainerLowest
+import com.stepan.stepball.ui.theme.Tertiary
+import com.stepan.stepball.ui.theme.Tertiary95
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -62,6 +67,7 @@ fun GameModeCard(
     cardColor: Color,    // Primary95 or Secondary95
     accentColor: Color,  // Primary or Secondary
     onClick: () -> Unit,
+    isRewardClaimedToday: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -177,16 +183,46 @@ fun GameModeCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (!isRewardClaimedToday) {
+                        Box(
+                            modifier = Modifier
+                                .clip(FullRoundedShape)
+                                .background(Secondary95)
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MonetizationOn,
+                                    contentDescription = "StepCoins",
+                                    tint = Color(0xFFC68A1E),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "+${mode.maxCoinReward}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Secondary10,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+
                     Box(
                         modifier = Modifier
                             .clip(FullRoundedShape)
-                            .background(SurfaceContainerLowest)
-                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                            .background(if (isRewardClaimedToday) Tertiary95 else SurfaceContainerLowest)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = "+${xpReward} XP",
+                            text = if (isRewardClaimedToday) "Claimed ✓" else "+${xpReward} XP",
                             style = MaterialTheme.typography.labelSmall,
-                            color = accentColor
+                            color = if (isRewardClaimedToday) Tertiary else accentColor,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
@@ -194,12 +230,14 @@ fun GameModeCard(
                         modifier = Modifier
                             .clip(FullRoundedShape)
                             .background(SurfaceContainerLowest)
-                            .padding(horizontal = 14.dp, vertical = 5.dp)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = mode.difficultyLevel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = OnSurface
+                            color = OnSurface,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }

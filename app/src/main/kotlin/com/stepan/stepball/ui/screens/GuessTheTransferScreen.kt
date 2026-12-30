@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.stepan.stepball.data.generateTransferRound
+import com.stepan.stepball.ui.components.ReportProblemButton
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Error
 import com.stepan.stepball.ui.theme.ErrorContainer
@@ -190,27 +191,37 @@ fun GuessTheTransferScreen(
                 )
             }
 
-            Surface(
-                shape = FullRoundedShape,
-                color = Secondary95,
-                border = BorderStroke(1.dp, OutlineVariant)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ReportProblemButton(
+                    modeId = "transfer",
+                    modeTitle = "Guess the Transfer Fee",
+                    questionSummary = "Q${currentIndex + 1} (ID: ${currentQuestion.id}): ${currentQuestion.playerName} (${currentQuestion.fromClub} → ${currentQuestion.toClub}, ${currentQuestion.year})"
+                )
+                Surface(
+                    shape = FullRoundedShape,
+                    color = Secondary95,
+                    border = BorderStroke(1.dp, OutlineVariant)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = null,
-                        tint = Secondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "${timeLeft}s",
-                        style = MonoSmall,
-                        color = Secondary10
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = null,
+                            tint = Secondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${timeLeft}s",
+                            style = MonoSmall,
+                            color = Secondary10
+                        )
+                    }
                 }
             }
         }

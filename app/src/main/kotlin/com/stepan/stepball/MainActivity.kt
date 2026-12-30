@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,6 +40,8 @@ import androidx.core.util.Consumer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.stepan.stepball.data.AuthRepository
+import com.stepan.stepball.data.ClubBuilderRepository
+import com.stepan.stepball.data.CupTrophy
 import com.stepan.stepball.data.FindImposterRepository
 import com.stepan.stepball.data.FriendRequestNotifier
 import com.stepan.stepball.data.FriendsRepository
@@ -46,6 +49,7 @@ import com.stepan.stepball.data.H2HRepository
 import com.stepan.stepball.data.OnlineQuizDuelRepository
 import com.stepan.stepball.data.PresenceRepository
 import com.stepan.stepball.data.PrivateRoomRepository
+import com.stepan.stepball.data.RoadToFinalRepository
 import com.stepan.stepball.data.StreakReminderManager
 import com.stepan.stepball.data.TikiTakaEngine
 import com.stepan.stepball.data.TikiTakaOnlineRepository
@@ -57,6 +61,7 @@ import com.stepan.stepball.model.GameInvite
 import com.stepan.stepball.model.GameMode
 import com.stepan.stepball.model.H2HOutcome
 import com.stepan.stepball.model.OnlineRoomHeader
+import com.stepan.stepball.model.StadiumTier
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -80,6 +85,8 @@ import com.stepan.stepball.ui.theme.Primary
 import com.stepan.stepball.ui.theme.SurfaceContainerLowest
 import com.stepan.stepball.ui.screens.AuthScreen
 import com.stepan.stepball.ui.screens.CareerPathScreen
+import com.stepan.stepball.ui.screens.ClubBuilderEntranceOverlay
+import com.stepan.stepball.ui.screens.ClubBuilderScreen
 import com.stepan.stepball.ui.screens.EditProfileScreen
 import com.stepan.stepball.ui.screens.FindTheImposterScreen
 import com.stepan.stepball.ui.screens.FriendProfileScreen
@@ -94,10 +101,15 @@ import com.stepan.stepball.ui.screens.HomeScreen
 import com.stepan.stepball.ui.screens.LoadingScreen
 import com.stepan.stepball.ui.screens.MissingXiScreen
 import com.stepan.stepball.ui.screens.MixedQuizScreen
+import com.stepan.stepball.ui.screens.ModeBreakdownScreen
 import com.stepan.stepball.ui.screens.OnlinePlayScreen
 import com.stepan.stepball.ui.screens.OnlineQuizDuelScreen
 import com.stepan.stepball.ui.screens.PrivateRoomLobbyScreen
 import com.stepan.stepball.ui.screens.ProfileScreen
+import com.stepan.stepball.ui.screens.RoadToFinalEntranceOverlay
+import com.stepan.stepball.ui.screens.RoadToFinalScreen
+import com.stepan.stepball.ui.screens.StepHubEntranceOverlay
+import com.stepan.stepball.ui.screens.StepHubScreen
 import com.stepan.stepball.ui.screens.TikiTakaScreen
 import com.stepan.stepball.ui.screens.Top5Screen
 import com.stepan.stepball.ui.screens.WhosTheImpostorScreen
@@ -123,6 +135,8 @@ class MainActivity : ComponentActivity() {
         val presenceRepository = PresenceRepository()
         val friendRequestNotifier = FriendRequestNotifier(applicationContext)
         val streakReminderManager = StreakReminderManager(applicationContext)
+        val roadToFinalRepository = RoadToFinalRepository(applicationContext)
+        val clubBuilderRepository = ClubBuilderRepository(applicationContext)
         streakReminderManager.rescheduleIfEnabled()
 
         setContent {
@@ -131,14 +145,20 @@ class MainActivity : ComponentActivity() {
                 val initialTab = intent?.getIntExtra(FriendRequestNotifier.EXTRA_OPEN_TAB, 0) ?: 0
                 var showLoadingScreen by rememberSaveable { mutableStateOf(initialTab == 0) }
                 var continuedAsGuest by rememberSaveable { mutableStateOf(false) }
-                var selectedTab by rememberSaveable { mutableIntStateOf(initialTab) }
+                var selectedTab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
                 val tabHistory = remember { mutableStateListOf<Int>() }
                 var activeMode by remember { mutableStateOf<GameMode?>(null) }
                 var showQuizExitDialog by remember { mutableStateOf(false) }
                 var activeOnlineRoom by remember { mutableStateOf<OnlineRoomHeader?>(null) }
                 var showRoomExitDialog by remember { mutableStateOf(false) }
+                var showStepHubEntrance by remember { mutableStateOf(false) }
+                var showRoadToFinalEntrance by remember { mutableStateOf(false) }
+                var showClubBuilderEntrance by remember { mutableStateOf(false) }
                 var quizSessionId by remember { mutableIntStateOf(0) }
                 var isEditingProfile by remember { mutableStateOf(false) }
+                var isViewingModeBreakdown by remember { mutableStateOf(false) }
+                var isInRoadToFinal by remember { mutableStateOf(false) }
+                var isInClubBuilder by remember { mutableStateOf(false) }
                 var viewingFriendProfile by remember { mutableStateOf<FriendEntry?>(null) }
                 var hasNotificationPermission by remember {
                     mutableStateOf(friendRequestNotifier.hasNotificationPermission())
@@ -154,14 +174,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun openStepHubWithAnimation() {
+                    if (selectedTab == 2 || showStepHubEntrance) return
+                    showStepHubEntrance = true
+                }
+
                 // Handle tapping a friend-request or game-invite notification while app is already open
                 DisposableEffect(Unit) {
                     val listener = Consumer<Intent> { newIntent ->
                         val targetTab = newIntent.getIntExtra(FriendRequestNotifier.EXTRA_OPEN_TAB, -1)
-                        if (targetTab in 0..3) {
+                        if (targetTab in 0..4) {
                             activeMode = null
                             activeOnlineRoom = null
                             isEditingProfile = false
+                            isViewingModeBreakdown = false
+                            isInRoadToFinal = false
+                            isInClubBuilder = false
                             viewingFriendProfile = null
                             showLoadingScreen = false
                             navigateToTab(targetTab)
@@ -180,10 +208,11 @@ class MainActivity : ComponentActivity() {
                     activeOnlineRoom = null
                     val uid = currentUid ?: return
                     scope.launch {
+                        // Always retract any pending invites sent by this user for this room,
+                        // and expire/delete the room immediately if this user is the host.
+                        onlineRepository.retractInvitesForRoom(roomCode, uid)
                         val destroyed = privateRoomRepository.destroyRoomIfHost(roomCode, uid)
-                        if (destroyed) {
-                            onlineRepository.retractInvitesForRoom(roomCode, uid)
-                        } else {
+                        if (!destroyed) {
                             findImposterRepository.leaveRoom(roomCode, uid)
                         }
                     }
@@ -195,7 +224,10 @@ class MainActivity : ComponentActivity() {
                 val canNavigateBack = isInMainShell && (
                     activeOnlineRoom != null ||
                         activeMode != null ||
+                        isInRoadToFinal ||
+                        isInClubBuilder ||
                         isEditingProfile ||
+                        isViewingModeBreakdown ||
                         viewingFriendProfile != null ||
                         tabHistory.isNotEmpty() ||
                         selectedTab != 0
@@ -205,7 +237,10 @@ class MainActivity : ComponentActivity() {
                     when {
                         activeOnlineRoom != null -> showRoomExitDialog = true
                         activeMode != null -> showQuizExitDialog = true
+                        isInRoadToFinal -> isInRoadToFinal = false
+                        isInClubBuilder -> isInClubBuilder = false
                         isEditingProfile -> isEditingProfile = false
+                        isViewingModeBreakdown -> isViewingModeBreakdown = false
                         viewingFriendProfile != null -> viewingFriendProfile = null
                         tabHistory.isNotEmpty() -> {
                             selectedTab = tabHistory.removeAt(tabHistory.lastIndex)
@@ -267,18 +302,31 @@ class MainActivity : ComponentActivity() {
                         confettiTrigger += 1
                     }
                     scope.launch {
-                        statsRepository.recordGameResult(
+                        val outcome = statsRepository.recordGameResult(
                             modeId = modeId,
                             correctAnswers = correct,
                             totalQuestions = total,
                             xpEarned = xpEarned,
-                            uid = currentUid
+                            uid = currentUid,
+                            isOfflineMode = true
                         )
+                        val msg = if (outcome.alreadyClaimedToday) {
+                            "Practice round saved! Daily XP & StepCoins for this mode reset tomorrow."
+                        } else {
+                            "+${outcome.xpAwarded} XP • +${outcome.coinsAwarded} StepCoins earned!"
+                        }
+                        Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
                     }
                     activeMode = null
                 }
 
                 val streakReminderSettings by streakReminderManager.settings.collectAsState()
+                val roadToFinalState by roadToFinalRepository.state.collectAsState()
+                val clubState by clubBuilderRepository.state.collectAsState()
+
+                LaunchedEffect(isInRoadToFinal, selectedTab) {
+                    roadToFinalRepository.refreshIfWeeklyCycleElapsed()
+                }
 
                 LaunchedEffect(userStats.streakDays, userStats.lastPlayedDate) {
                     streakReminderManager.updateStreakSnapshot(
@@ -293,7 +341,8 @@ class MainActivity : ComponentActivity() {
                     hasNotificationPermission = granted
                 }
 
-                // On sign-in: request notification permission (API 33+) and create users/{uid} ONLY if missing
+                // On sign-in: request notification permission (API 33+), initialize/backfill users/{uid},
+                // and attach real-time Firestore sync for Road to the Final & Club Builder progress.
                 LaunchedEffect(currentUid) {
                     if (currentUid != null) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -306,6 +355,17 @@ class MainActivity : ComponentActivity() {
                             authDisplayName = currentUser?.displayName,
                             authEmail = currentUser?.email
                         )
+                        roadToFinalRepository.bindUser(currentUid)
+                        clubBuilderRepository.bindUser(currentUid)
+                    } else {
+                        roadToFinalRepository.unbindUser()
+                        clubBuilderRepository.unbindUser()
+                    }
+                }
+                DisposableEffect(Unit) {
+                    onDispose {
+                        roadToFinalRepository.unbindUser()
+                        clubBuilderRepository.unbindUser()
                     }
                 }
 
@@ -459,13 +519,20 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onRoundXpEarned = { won, xpEarned ->
                                     scope.launch {
-                                        statsRepository.recordGameResult(
+                                        val coins = UserStatsRepository.onlineMatchCoins(won = won)
+                                        val outcome = statsRepository.recordGameResult(
                                             modeId = "find_imposter",
                                             correctAnswers = if (won) 1 else 0,
                                             totalQuestions = 1,
                                             xpEarned = xpEarned,
-                                            uid = currentUid
+                                            uid = currentUid,
+                                            coinRewardOverride = coins
                                         )
+                                        Toast.makeText(
+                                            applicationContext,
+                                            "+${outcome.xpAwarded} XP • +${outcome.coinsAwarded} StepCoins!",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
                                 },
                                 onH2HRoundResult = { opponents, iWon, matchKey ->
@@ -498,14 +565,21 @@ class MainActivity : ComponentActivity() {
                                         confettiTrigger += 1
                                     }
                                     scope.launch {
-                                        statsRepository.recordGameResult(
+                                        val coins = UserStatsRepository.onlineMatchCoins(won = won, draw = draw)
+                                        val outcome = statsRepository.recordGameResult(
                                             modeId = modeId,
                                             correctAnswers = if (won) 1 else 0,
                                             totalQuestions = 1,
                                             xpEarned = xpEarned,
-                                            uid = currentUid
+                                            uid = currentUid,
+                                            coinRewardOverride = coins
                                         )
-                                        val outcome = when {
+                                        Toast.makeText(
+                                            applicationContext,
+                                            "+${outcome.xpAwarded} XP • +${outcome.coinsAwarded} StepCoins!",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        val outcomeH2H = when {
                                             won -> H2HOutcome.WIN
                                             draw -> H2HOutcome.DRAW
                                             else -> H2HOutcome.LOSS
@@ -516,7 +590,7 @@ class MainActivity : ComponentActivity() {
                                             opponentName = oppName,
                                             opponentInitials = oppInitials,
                                             modeId = modeId,
-                                            outcome = outcome,
+                                            outcome = outcomeH2H,
                                             matchKey = matchKey
                                         )
                                     }
@@ -529,15 +603,22 @@ class MainActivity : ComponentActivity() {
                                 roomCode = roomCode,
                                 currentUid = currentUid,
                                 onlineRepository = onlineRepository,
-                                onMatchXpEarned = { won, _, xpEarned ->
+                                onMatchXpEarned = { won, draw, xpEarned ->
                                     scope.launch {
-                                        statsRepository.recordGameResult(
+                                        val coins = UserStatsRepository.onlineMatchCoins(won = won, draw = draw)
+                                        val outcome = statsRepository.recordGameResult(
                                             modeId = "tiki_taka",
                                             correctAnswers = if (won) 1 else 0,
                                             totalQuestions = 1,
                                             xpEarned = xpEarned,
-                                            uid = currentUid
+                                            uid = currentUid,
+                                            coinRewardOverride = coins
                                         )
+                                        Toast.makeText(
+                                            applicationContext,
+                                            "+${outcome.xpAwarded} XP • +${outcome.coinsAwarded} StepCoins!",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
                                 },
                                 onH2HResult = { oppUid, oppName, oppInitials, won, draw, matchKey ->
@@ -562,6 +643,120 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                } else if (isInRoadToFinal) {
+                    RoadToFinalScreen(
+                        userStats = userStats,
+                        roadState = roadToFinalState,
+                        onBeginStageAttempt = { stageIndex ->
+                            roadToFinalRepository.beginStageAttempt(stageIndex)
+                        },
+                        onStageFinished = { stageIndex, correct, total, earnedTrophies ->
+                            val outcome = roadToFinalRepository.recordStageResult(
+                                stageIndex = stageIndex,
+                                correctAnswers = correct,
+                                earnedTrophies = earnedTrophies
+                            )
+                            if (outcome.newlyWonCup || outcome.qualifiedStage) {
+                                confettiTrigger += 1
+                            }
+                            scope.launch {
+                                if (outcome.awardedWalletTrophies > 0) {
+                                    statsRepository.awardTrophies(outcome.awardedWalletTrophies, uid = currentUid)
+                                }
+                                val gameOutcome = statsRepository.recordGameResult(
+                                    modeId = "road_to_final",
+                                    correctAnswers = correct,
+                                    totalQuestions = total,
+                                    xpEarned = outcome.stageXpAwarded,
+                                    uid = currentUid
+                                )
+                                Toast.makeText(
+                                    applicationContext,
+                                    "+${gameOutcome.xpAwarded} XP • +${gameOutcome.coinsAwarded} StepCoins!",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onStartNewSeasonDraw = {
+                            roadToFinalRepository.startNewSeasonDraw()
+                        },
+                        onBackClick = { isInRoadToFinal = false }
+                    )
+                } else if (isInClubBuilder) {
+                    ClubBuilderScreen(
+                        userStats = userStats,
+                        clubState = clubState,
+                        unlockedCupTrophies = roadToFinalState.unlockedCupTrophies,
+                        onUpgradeStadium = { costCoins ->
+                            val spent = statsRepository.spendCoins(costCoins, uid = currentUid)
+                            if (!spent) {
+                                Result.failure(
+                                    IllegalStateException("Not enough StepCoins! Play matches to earn more.")
+                                )
+                            } else {
+                                val upgraded = clubBuilderRepository.applyStadiumUpgrade()
+                                if (upgraded == StadiumTier.ICONIC_ARENA) {
+                                    roadToFinalRepository.unlockMilestoneTrophy(
+                                        CupTrophy(
+                                            id = "club_arena_90k",
+                                            seasonNumber = roadToFinalState.seasonNumber,
+                                            cupName = "ARCHITECT'S CROWN",
+                                            finalVenue = clubBuilderRepository.state.value.stadiumName,
+                                            earnedAtMs = System.currentTimeMillis()
+                                        )
+                                    )
+                                    confettiTrigger += 1
+                                }
+                                Result.success(upgraded)
+                            }
+                        },
+                        onSelectShape = { shape, cost ->
+                            val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
+                            if (ok) clubBuilderRepository.unlockAndEquipShape(shape)
+                            ok
+                        },
+                        onSelectPattern = { pattern, cost ->
+                            val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
+                            if (ok) clubBuilderRepository.unlockAndEquipPattern(pattern)
+                            ok
+                        },
+                        onSelectEmblem = { emblem, cost ->
+                            val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
+                            if (ok) clubBuilderRepository.unlockAndEquipEmblem(emblem)
+                            ok
+                        },
+                        onSelectPalette = { palette, cost ->
+                            val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
+                            if (ok) clubBuilderRepository.unlockAndEquipPalette(palette)
+                            ok
+                        },
+                        onSelectKit = { kit, cost ->
+                            val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
+                            if (ok) clubBuilderRepository.unlockAndEquipKit(kit)
+                            ok
+                        },
+                        onUpdateIdentity = { clubName, clubTag, stadiumName, kitNumber ->
+                            clubBuilderRepository.updateIdentity(
+                                clubName = clubName,
+                                clubTag = clubTag,
+                                stadiumName = stadiumName,
+                                kitNumber = kitNumber
+                            )
+                        },
+                        onClaimMatchdayIncome = {
+                            val earned = clubBuilderRepository.markMatchdayIncomeClaimed()
+                            if (earned > 0) {
+                                statsRepository.awardCoins(earned, uid = currentUid)
+                            }
+                            earned
+                        },
+                        onBackClick = { isInClubBuilder = false }
+                    )
+                } else if (isViewingModeBreakdown) {
+                    ModeBreakdownScreen(
+                        userStats = userStats,
+                        onBackClick = { isViewingModeBreakdown = false }
+                    )
                 } else if (isEditingProfile) {
                     EditProfileScreen(
                         initialProfile = userStats.profile,
@@ -732,6 +927,7 @@ class MainActivity : ComponentActivity() {
                                     "top_5" -> Top5Screen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
+                                        isPracticeMode = userStats.isOfflineModeRewardClaimedToday("top_5"),
                                         onFinish = { correct, total, xpEarned ->
                                             finishOfflineQuiz("top_5", correct, total, xpEarned)
                                         },
@@ -755,8 +951,9 @@ class MainActivity : ComponentActivity() {
                             0 -> HomeScreen(
                                 userStats = userStats,
                                 onOnlineClick = { navigateToTab(1) },
-                                onFriendsClick = { navigateToTab(2) },
-                                onAccountClick = { navigateToTab(3) },
+                                onStepHubClick = { openStepHubWithAnimation() },
+                                onFriendsClick = { navigateToTab(3) },
+                                onAccountClick = { navigateToTab(4) },
                                 onModeClick = { selectedMode ->
                                     quizSessionId += 1
                                     activeMode = selectedMode
@@ -770,8 +967,9 @@ class MainActivity : ComponentActivity() {
                                 modes = onlineGameModes,
                                 onBackClick = { navigateToTab(0) },
                                 onHomeClick = { navigateToTab(0) },
-                                onFriendsClick = { navigateToTab(2) },
-                                onAccountClick = { navigateToTab(3) },
+                                onStepHubClick = { openStepHubWithAnimation() },
+                                onFriendsClick = { navigateToTab(3) },
+                                onAccountClick = { navigateToTab(4) },
                                 onQuickMatch = { mode ->
                                     val uid = currentUid
                                         ?: return@OnlinePlayScreen Result.failure(IllegalStateException("Sign in first."))
@@ -908,7 +1106,11 @@ class MainActivity : ComponentActivity() {
                                     }
                                     val header = privateRoomRepository
                                         .lookupRoomHeader(invite.roomCode)
-                                        .getOrElse { return@OnlinePlayScreen Result.failure(it) }
+                                        .getOrElse { err ->
+                                            friendRequestNotifier.cancelGameInviteNotification(invite)
+                                            onlineRepository.respondToGameInvite(invite.id, "expired")
+                                            return@OnlinePlayScreen Result.failure(err)
+                                        }
                                     val joinRes = when {
                                         header.status == PrivateRoomRepository.STATUS_SELECTING_GAME -> {
                                             privateRoomRepository.joinLobbyRoom(
@@ -946,6 +1148,9 @@ class MainActivity : ComponentActivity() {
                                     if (joinRes.isSuccess) {
                                         friendRequestNotifier.cancelGameInviteNotification(invite)
                                         onlineRepository.respondToGameInvite(invite.id, "accepted")
+                                    } else {
+                                        friendRequestNotifier.cancelGameInviteNotification(invite)
+                                        onlineRepository.respondToGameInvite(invite.id, "expired")
                                     }
                                     joinRes
                                 },
@@ -956,7 +1161,26 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             )
-                            2 -> FriendsScreen(
+                            2 -> StepHubScreen(
+                                userStats = userStats,
+                                roadState = roadToFinalState,
+                                clubState = clubState,
+                                onHomeClick = { navigateToTab(0) },
+                                onOnlineClick = { navigateToTab(1) },
+                                onFriendsClick = { navigateToTab(3) },
+                                onAccountClick = { navigateToTab(4) },
+                                onOpenRoadToFinal = {
+                                    if (!showRoadToFinalEntrance) {
+                                        showRoadToFinalEntrance = true
+                                    }
+                                },
+                                onOpenClubBuilder = {
+                                    if (!showClubBuilderEntrance) {
+                                        showClubBuilderEntrance = true
+                                    }
+                                }
+                            )
+                            3 -> FriendsScreen(
                                 userStats = userStats,
                                 friends = friends,
                                 globalPlayers = globalPlayers,
@@ -966,7 +1190,8 @@ class MainActivity : ComponentActivity() {
                                 isSignedIn = currentUid != null,
                                 onHomeClick = { navigateToTab(0) },
                                 onOnlineClick = { navigateToTab(1) },
-                                onAccountClick = { navigateToTab(3) },
+                                onStepHubClick = { openStepHubWithAnimation() },
+                                onAccountClick = { navigateToTab(4) },
                                 onViewFriendProfile = { friend ->
                                     viewingFriendProfile = friend
                                 },
@@ -1034,8 +1259,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             )
-                            3 -> ProfileScreen(
+                            4 -> ProfileScreen(
                                 userStats = userStats,
+                                unlockedCupTrophies = roadToFinalState.unlockedCupTrophies,
                                 streakReminderSettings = streakReminderSettings,
                                 onToggleStreakReminder = { enabled ->
                                     if (enabled &&
@@ -1051,14 +1277,39 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onHomeClick = { navigateToTab(0) },
                                 onOnlineClick = { navigateToTab(1) },
-                                onFriendsClick = { navigateToTab(2) },
-                                onEditProfileClick = { isEditingProfile = true }
+                                onStepHubClick = { openStepHubWithAnimation() },
+                                onFriendsClick = { navigateToTab(3) },
+                                onEditProfileClick = { isEditingProfile = true },
+                                onModeBreakdownClick = { isViewingModeBreakdown = true }
                             )
                             }
                         }
                     }
                 }
                     CelebrationConfettiOverlay(triggerKey = confettiTrigger)
+
+                    if (showStepHubEntrance) {
+                        StepHubEntranceOverlay(
+                            onSwitchToStepHub = { navigateToTab(2) },
+                            onFinished = { showStepHubEntrance = false }
+                        )
+                    }
+
+                    if (showRoadToFinalEntrance) {
+                        RoadToFinalEntranceOverlay(
+                            roadState = roadToFinalState,
+                            onRevealKnockoutPath = { isInRoadToFinal = true },
+                            onFinished = { showRoadToFinalEntrance = false }
+                        )
+                    }
+
+                    if (showClubBuilderEntrance) {
+                        ClubBuilderEntranceOverlay(
+                            clubState = clubState,
+                            onRevealClub = { isInClubBuilder = true },
+                            onFinished = { showClubBuilderEntrance = false }
+                        )
+                    }
 
                     if (showRoomExitDialog && activeOnlineRoom != null) {
                         AlertDialog(

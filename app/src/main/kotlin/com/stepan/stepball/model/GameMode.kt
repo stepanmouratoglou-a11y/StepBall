@@ -18,6 +18,15 @@ open class GameMode(
             "very hard" -> 200
             else -> 50
         }
+
+    val maxCoinReward: Int
+        get() = when (difficultyLevel.trim().lowercase()) {
+            "easy" -> 90
+            "medium" -> 140
+            "hard" -> 190
+            "very hard" -> 240
+            else -> 90
+        }
 }
 
 /**

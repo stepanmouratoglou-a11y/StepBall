@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,12 +71,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.stepan.stepball.R
+import com.stepan.stepball.data.CupTrophy
 import com.stepan.stepball.data.StreakReminderSettings
 import com.stepan.stepball.data.rememberProfileImageBitmap
 import com.stepan.stepball.model.BannerTheme
@@ -91,7 +98,9 @@ import com.stepan.stepball.ui.theme.Primary
 import com.stepan.stepball.ui.theme.Primary10
 import com.stepan.stepball.ui.theme.Primary95
 import com.stepan.stepball.ui.theme.Secondary
+import com.stepan.stepball.ui.theme.Secondary10
 import com.stepan.stepball.ui.theme.Secondary95
+import com.stepan.stepball.ui.theme.SecondaryContainer
 import com.stepan.stepball.ui.theme.SurfaceContainerHigh
 import com.stepan.stepball.ui.theme.SurfaceContainerLow
 import com.stepan.stepball.ui.theme.SurfaceContainerLowest
@@ -100,13 +109,16 @@ import com.stepan.stepball.ui.theme.Tertiary
 @Composable
 fun ProfileScreen(
     userStats: UserStats,
+    unlockedCupTrophies: List<CupTrophy> = emptyList(),
     streakReminderSettings: StreakReminderSettings = StreakReminderSettings(),
     onToggleStreakReminder: (Boolean) -> Unit = {},
     onStreakReminderTimeChange: (hour: Int, minute: Int) -> Unit = { _, _ -> },
     onHomeClick: () -> Unit = {},
     onOnlineClick: () -> Unit = {},
+    onStepHubClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {},
     onEditProfileClick: () -> Unit = {},
+    onModeBreakdownClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -220,7 +232,7 @@ fun ProfileScreen(
                     }
                 }
 
-                // 3. Mode breakdown
+                // 2.5 Trophy Cabinet (Season Cup Trophies earned from Road to the Final)
                 item {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -232,75 +244,210 @@ fun ProfileScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Mode breakdown",
+                                text = "Trophy cabinet",
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = OnSurface
                             )
-                            if (userStats.playedModes.size > 3) {
-                                Text(
-                                    text = "${userStats.playedModes.size} modes · Scroll",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OnSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = "${unlockedCupTrophies.size} ${if (unlockedCupTrophies.size == 1) "cup" else "cups"}",
+                                style = MonoSmall,
+                                color = Secondary10
+                            )
                         }
 
-                        if (userStats.playedModes.isEmpty()) {
+                        if (unlockedCupTrophies.isEmpty()) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(22.dp),
                                 color = SurfaceContainerLowest,
                                 border = BorderStroke(1.dp, OutlineVariant)
                             ) {
-                                Text(
-                                    text = "Play a game mode to see your stats here.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = OnSurfaceVariant,
-                                    modifier = Modifier.padding(AppSpacing.GutterLg)
-                                )
-                            }
-                        } else {
-                            val modeScrollState = rememberScrollState()
-                            val consumeOuterScroll = remember {
-                                object : NestedScrollConnection {
-                                    override fun onPostScroll(
-                                        consumed: Offset,
-                                        available: Offset,
-                                        source: NestedScrollSource
-                                    ): Offset = Offset(0f, available.y)
-
-                                    override suspend fun onPostFling(
-                                        consumed: Velocity,
-                                        available: Velocity
-                                    ): Velocity = Velocity(0f, available.y)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(AppSpacing.GutterLg),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(Secondary95)
+                                            .border(1.dp, SecondaryContainer, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.EmojiEvents,
+                                            contentDescription = null,
+                                            tint = Secondary,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "No Season Cups yet",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = OnSurface
+                                        )
+                                        Text(
+                                            text = "Conquer Road to the Final in StepHub to lift your first trophy!",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = OnSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
+                            ) {
+                                unlockedCupTrophies.forEach { cup ->
+                                    Box(
+                                        modifier = Modifier
+                                            .width(156.dp)
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(
+                                                Brush.linearGradient(
+                                                    colors = listOf(Color.White, Color(0xFFFFF5DF))
+                                                )
+                                            )
+                                            .border(1.2.dp, SecondaryContainer, RoundedCornerShape(20.dp))
+                                            .padding(AppSpacing.GutterMd)
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(42.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        Brush.linearGradient(
+                                                            colors = listOf(Color(0xFFB57614), Color(0xFFF4CA64))
+                                                        )
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.EmojiEvents,
+                                                    contentDescription = cup.cupName,
+                                                    tint = Color(0xFF2E1500),
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = "SEASON ${cup.seasonNumber}",
+                                                style = MonoSmall,
+                                                color = Primary,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = cup.cupName,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = OnSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "Final • ${cup.finalVenue}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = OnSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. Mode breakdown (compact clickable entry card -> opens detailed ModeBreakdownScreen)
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .clickable(onClick = onModeBreakdownClick),
+                        shape = RoundedCornerShape(22.dp),
+                        color = SurfaceContainerLowest,
+                        border = BorderStroke(1.dp, OutlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(AppSpacing.GutterLg),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Primary95),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.BarChart,
+                                        contentDescription = "Mode breakdown",
+                                        tint = Primary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "Mode breakdown",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = OnSurface
+                                    )
+                                    Text(
+                                        text = if (userStats.playedModes.isEmpty()) {
+                                            "View detailed stats for every game mode"
+                                        } else {
+                                            val count = userStats.playedModes.size
+                                            val label = if (count == 1) "mode" else "modes"
+                                            "$count $label played · ${userStats.accuracyPercent}% overall accuracy"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = OnSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(AppSpacing.GutterMd))
+
                             Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier.size(38.dp),
+                                shape = CircleShape,
                                 color = SurfaceContainerLow,
                                 border = BorderStroke(1.dp, OutlineVariant)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 260.dp)
-                                        .nestedScroll(consumeOuterScroll)
-                                        .verticalScroll(modeScrollState)
-                                        .padding(AppSpacing.GutterSm),
-                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)
-                                ) {
-                                    userStats.playedModes.forEach { stat ->
-                                        val roundLabel = if (stat.roundsPlayed == 1) "round" else "rounds"
-                                        ModeBreakdownRow(
-                                            title = stat.title,
-                                            subtitle = "Best: ${stat.bestScore}/${stat.maxScore} · ${stat.roundsPlayed} $roundLabel",
-                                            accuracy = "${stat.accuracyPercent}%",
-                                            iconRes = stat.iconRes,
-                                            cardColor = if (stat.isPrimaryAccent) Primary95 else Secondary95,
-                                            accentColor = if (stat.isPrimaryAccent) Primary else Secondary
-                                        )
-                                    }
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = "Open mode breakdown",
+                                        tint = OnSurface,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
@@ -422,9 +569,10 @@ fun ProfileScreen(
                 }
             }
             BottomBar(
-                selectedTab = 3,
+                selectedTab = 4,
                 onHomeClick = onHomeClick,
                 onOnlineClick = onOnlineClick,
+                onStepHubClick = onStepHubClick,
                 onFriendsClick = onFriendsClick,
                 onAccountClick = {},
                 modifier = Modifier.align(Alignment.BottomCenter)

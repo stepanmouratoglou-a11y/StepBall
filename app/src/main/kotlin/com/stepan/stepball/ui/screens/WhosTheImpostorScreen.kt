@@ -66,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.stepan.stepball.data.generateImpostorRound
 import com.stepan.stepball.model.ImpostorCandidate
 import com.stepan.stepball.model.ImpostorQuestion
+import com.stepan.stepball.ui.components.ReportProblemButton
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Error
 import com.stepan.stepball.ui.theme.ErrorContainer
@@ -198,27 +199,37 @@ fun WhosTheImpostorScreen(
                 )
             }
 
-            Surface(
-                shape = FullRoundedShape,
-                color = Secondary95,
-                border = BorderStroke(1.dp, OutlineVariant)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ReportProblemButton(
+                    modeId = "impostor",
+                    modeTitle = "Who's the Impostor?",
+                    questionSummary = "Q${currentIndex + 1} (${currentQuestion.groupId}): ${currentQuestion.candidates.joinToString(", ") { it.name }}"
+                )
+                Surface(
+                    shape = FullRoundedShape,
+                    color = Secondary95,
+                    border = BorderStroke(1.dp, OutlineVariant)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = null,
-                        tint = Secondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "${timeLeft}s",
-                        style = MonoSmall,
-                        color = Secondary10
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = null,
+                            tint = Secondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${timeLeft}s",
+                            style = MonoSmall,
+                            color = Secondary10
+                        )
+                    }
                 }
             }
         }

@@ -34,11 +34,17 @@ data class UserStats(
     val gamesPlayed: Int = 0,
     val accuracyPercent: Int = 0,
     val dailyWins: Int = 0,
+    val trophies: Int = 0,
+    val coins: Int = 150,
+    val dailyRewardedModes: Set<String> = emptySet(),
     val modeStats: List<ModeStat> = emptyList(),
     val profile: UserProfile = UserProfile()
 ) {
     val playedModes: List<ModeStat>
         get() = modeStats.filter { it.roundsPlayed > 0 }
+
+    fun isOfflineModeRewardClaimedToday(modeId: String): Boolean =
+        modeId in dailyRewardedModes
 }
 
 data class UserProfile(

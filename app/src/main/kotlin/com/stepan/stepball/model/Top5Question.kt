@@ -21,15 +21,21 @@ data class Top5Question(
     val nearMisses: List<Top5NearMiss> = emptyList(),
     val hint: String = ""
 ) {
-    fun findRankEntry(playerName: String, normalize: (String) -> String): Top5Entry? {
+    fun findAllMatchingEntries(playerName: String, normalize: (String) -> String): List<Top5Entry> {
         val target = normalize(playerName)
-        return entries.firstOrNull { entry ->
-            val normEntry = normalize(entry.name)
-            normEntry == target ||
-                (target.length >= 4 && normEntry.contains(target)) ||
-                (normEntry.length >= 4 && target.contains(normEntry))
-        }
+        if (target.isBlank()) return emptyList()
+        return entries
+            .filter { entry ->
+                val normEntry = normalize(entry.name)
+                normEntry == target ||
+                    (target.length >= 4 && normEntry.contains(target)) ||
+                    (normEntry.length >= 4 && target.contains(normEntry))
+            }
+            .sortedBy { it.rank }
     }
+
+    fun findRankEntry(playerName: String, normalize: (String) -> String): Top5Entry? =
+        findAllMatchingEntries(playerName, normalize).firstOrNull()
 
     fun findNearMiss(playerName: String, normalize: (String) -> String): Top5NearMiss? {
         val target = normalize(playerName)

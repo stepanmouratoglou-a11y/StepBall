@@ -93,6 +93,7 @@ import com.stepan.stepball.model.GridPlayer
 import com.stepan.stepball.model.TikiTakaCell
 import com.stepan.stepball.model.TikiTakaRoom
 import com.stepan.stepball.ui.components.PlayerAvatar
+import com.stepan.stepball.ui.components.ReportProblemButton
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Error
 import com.stepan.stepball.ui.theme.ErrorContainer
@@ -294,7 +295,15 @@ fun TikiTakaScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.size(40.dp))
+            ReportProblemButton(
+                modeId = "tiki_taka",
+                modeTitle = "Tiki Taka",
+                questionSummary = if (room != null && room.rowHeaders.size >= 3 && room.colHeaders.size >= 3) {
+                    "Room $roomCode | Rows: ${room.rowHeaders.joinToString(", ") { it.label }} | Cols: ${room.colHeaders.joinToString(", ") { it.label }}"
+                } else {
+                    "Room $roomCode"
+                }
+            )
         }
 
         // 2. Main Match Content

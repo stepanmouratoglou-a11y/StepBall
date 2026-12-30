@@ -69,7 +69,6 @@ import com.stepan.stepball.ui.components.BottomBar
 import com.stepan.stepball.ui.components.OnlineModeSelectorBox
 import com.stepan.stepball.ui.components.PlayerAvatar
 import com.stepan.stepball.ui.components.PulsingRadarIndicator
-import com.stepan.stepball.ui.components.StadiumSpotlightOverlay
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Background
 import com.stepan.stepball.ui.theme.Error
@@ -104,6 +103,7 @@ fun OnlinePlayScreen(
     modes: List<OnlineGameMode> = onlineGameModes,
     onBackClick: () -> Unit,
     onHomeClick: () -> Unit,
+    onStepHubClick: () -> Unit = {},
     onFriendsClick: () -> Unit,
     onAccountClick: () -> Unit,
     onQuickMatch: suspend (OnlineGameMode) -> Result<String>,
@@ -135,9 +135,6 @@ fun OnlinePlayScreen(
             .fillMaxSize()
             .background(Background)
     ) {
-        StadiumSpotlightOverlay(
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
         Scaffold(containerColor = Color.Transparent) { innerPadding ->
             LazyColumn(
                 modifier = Modifier
@@ -899,6 +896,7 @@ fun OnlinePlayScreen(
             selectedTab = 1,
             onHomeClick = onHomeClick,
             onOnlineClick = {},
+            onStepHubClick = onStepHubClick,
             onFriendsClick = onFriendsClick,
             onAccountClick = onAccountClick,
             modifier = Modifier.align(Alignment.BottomCenter)

@@ -262,7 +262,8 @@ class FriendRequestNotifier(private val context: Context) {
     companion object {
         const val EXTRA_OPEN_TAB = "extra_open_tab"
         const val TAB_ONLINE = 1
-        const val TAB_FRIENDS = 2
+        const val TAB_STEPHUB = 2
+        const val TAB_FRIENDS = 3
         private const val CHANNEL_ID = "friend_requests"
         private const val GAME_INVITE_CHANNEL_ID = "game_invites"
         private const val PREFS_NAME = "stepball_friend_notifications"

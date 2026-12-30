@@ -63,6 +63,7 @@ import com.stepan.stepball.data.generatePlayerRound
 import androidx.compose.ui.graphics.graphicsLayer
 import com.stepan.stepball.ui.components.FloatingXpBurst
 import com.stepan.stepball.ui.components.QuizComboStreakBadge
+import com.stepan.stepball.ui.components.ReportProblemButton
 import com.stepan.stepball.ui.components.rememberWrongAnswerShakeOffset
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.FullRoundedShape
@@ -204,28 +205,38 @@ fun GuessThePlayerScreen(
                 )
             }
 
-            Surface(
-                shape = FullRoundedShape,
-                color = Secondary95,
-                border = BorderStroke(1.dp, Secondary.copy(alpha = 0.25f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ReportProblemButton(
+                    modeId = "player",
+                    modeTitle = "Guess The Player",
+                    questionSummary = "Q${currentIndex + 1} (ID: ${currentQuestion.id}): ${currentQuestion.nationality} · ${currentQuestion.position} · ${currentQuestion.league}"
+                )
+                Surface(
+                    shape = FullRoundedShape,
+                    color = Secondary95,
+                    border = BorderStroke(1.dp, Secondary.copy(alpha = 0.25f))
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = null,
-                        tint = Secondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "${timeLeft}s",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Secondary
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = null,
+                            tint = Secondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${timeLeft}s",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Secondary
+                        )
+                    }
                 }
             }
         }

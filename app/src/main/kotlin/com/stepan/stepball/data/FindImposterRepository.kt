@@ -73,6 +73,7 @@ class FindImposterRepository(
             "imposterHintText" to "",
             "imposterUids" to emptyList<String>(),
             "votes" to emptyMap<String, String>(),
+            "createdAtMs" to System.currentTimeMillis(),
             "createdAt" to FieldValue.serverTimestamp()
         )
 
@@ -99,6 +100,10 @@ class FindImposterRepository(
             .documents
 
         for (doc in openRooms) {
+            if (PrivateRoomRepository.isUnstartedRoomExpired(doc)) {
+                roomsCollection.document(doc.id).update("status", PrivateRoomRepository.STATUS_EXPIRED)
+                continue
+            }
             val room = doc.toFindImposterRoom()
             if (!room.isFull && room.participants.none { it.uid == uid }) {
                 val joined = joinRoomByCode(doc.id, uid, displayName, initials)
@@ -129,8 +134,8 @@ class FindImposterRepository(
         val docRef = roomsCollection.document(code)
         firestore.runTransaction { tx ->
             val snap = tx.get(docRef)
-            if (!snap.exists()) {
-                throw IllegalStateException("Room $code not found.")
+            if (!snap.exists() || PrivateRoomRepository.isUnstartedRoomExpired(snap)) {
+                throw IllegalStateException("Room $code has expired or was closed by the host.")
             }
             val room = snap.toFindImposterRoom()
             if (room.participants.any { it.uid == uid }) {

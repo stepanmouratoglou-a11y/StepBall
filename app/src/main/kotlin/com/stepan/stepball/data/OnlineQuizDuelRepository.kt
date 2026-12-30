@@ -93,6 +93,7 @@ class OnlineQuizDuelRepository(
             "lastReactionFromName" to "",
             "lastReactionEmoji" to "",
             "lastReactionAt" to 0L,
+            "createdAtMs" to System.currentTimeMillis(),
             "createdAt" to FieldValue.serverTimestamp()
         )
         roomsCollection.document(code).set(data).awaitDuel()
@@ -115,6 +116,10 @@ class OnlineQuizDuelRepository(
             .documents
 
         for (doc in openRooms) {
+            if (PrivateRoomRepository.isUnstartedRoomExpired(doc)) {
+                roomsCollection.document(doc.id).update("status", PrivateRoomRepository.STATUS_EXPIRED)
+                continue
+            }
             val hostUid = doc.getString("hostUid").orEmpty()
             val guestUid = doc.getString("guestUid").orEmpty()
             if (hostUid.isNotBlank() && hostUid != uid && guestUid.isBlank()) {
@@ -144,7 +149,9 @@ class OnlineQuizDuelRepository(
 
         firestore.runTransaction { tx ->
             val snap = tx.get(docRef)
-            if (!snap.exists()) throw IllegalStateException("Room $code not found.")
+            if (!snap.exists() || PrivateRoomRepository.isUnstartedRoomExpired(snap)) {
+                throw IllegalStateException("Room $code has expired or was closed by the host.")
+            }
 
             val hostUid = snap.getString("hostUid").orEmpty()
             val existingGuest = snap.getString("guestUid").orEmpty()

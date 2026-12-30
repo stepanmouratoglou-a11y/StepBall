@@ -45,6 +45,7 @@ class PrivateRoomRepository(
             initials = hostInitials.ifBlank { "H1" }
         )
 
+        val now = System.currentTimeMillis()
         val data = hashMapOf<String, Any>(
             "roomCode" to code,
             "modeId" to "",
@@ -55,6 +56,7 @@ class PrivateRoomRepository(
             "hostName" to host.displayName,
             "hostInitials" to host.initials,
             "participants" to listOf(participantToMap(host)),
+            "createdAtMs" to now,
             "createdAt" to FieldValue.serverTimestamp()
         )
 
@@ -69,8 +71,11 @@ class PrivateRoomRepository(
         val code = RoomCodeGenerator.normalize(rawCode)
         require(code.isNotBlank()) { "Please enter a valid room code." }
         val snap = roomsCollection.document(code).get().awaitLobby()
-        if (!snap.exists()) {
-            error("Room $code not found.")
+        if (!snap.exists() || isUnstartedRoomExpired(snap)) {
+            if (snap.exists() && snap.getString("status") != STATUS_EXPIRED) {
+                roomsCollection.document(code).update("status", STATUS_EXPIRED)
+            }
+            error("Room $code has expired or was closed by the host.")
         }
         OnlineRoomHeader(
             roomCode = snap.getString("roomCode").orEmpty().ifBlank { snap.id },
@@ -90,7 +95,7 @@ class PrivateRoomRepository(
                 Log.w(TAG, "Header listener error for $code", error)
                 return@addSnapshotListener
             }
-            if (snapshot == null || !snapshot.exists()) {
+            if (snapshot == null || !snapshot.exists() || snapshot.getString("status") == STATUS_EXPIRED) {
                 trySend(null)
             } else {
                 trySend(
@@ -112,7 +117,7 @@ class PrivateRoomRepository(
                 Log.w(TAG, "Lobby listener error for $code", error)
                 return@addSnapshotListener
             }
-            if (snapshot == null || !snapshot.exists()) {
+            if (snapshot == null || !snapshot.exists() || snapshot.getString("status") == STATUS_EXPIRED) {
                 trySend(null)
             } else {
                 trySend(snapshot.toPrivateRoomLobby())
@@ -152,8 +157,8 @@ class PrivateRoomRepository(
 
         firestore.runTransaction { tx ->
             val snap = tx.get(docRef)
-            if (!snap.exists()) {
-                throw IllegalStateException("Room $code not found.")
+            if (!snap.exists() || isUnstartedRoomExpired(snap)) {
+                throw IllegalStateException("Room $code has expired or was closed by the host.")
             }
             val lobby = snap.toPrivateRoomLobby()
             if (lobby.participants.any { it.uid == uid }) {
@@ -336,7 +341,9 @@ class PrivateRoomRepository(
 
             val hostUid = snap.getString("hostUid").orEmpty()
             if (hostUid == uid) {
-                docRef.delete().awaitLobby()
+                // Immediately mark expired first so nobody can join even if delete is slow/retried
+                runCatching { docRef.update("status", STATUS_EXPIRED).awaitLobby() }
+                runCatching { docRef.delete().awaitLobby() }
                 return@runCatching true
             }
 
@@ -399,6 +406,24 @@ class PrivateRoomRepository(
         private const val TAG = "PrivateRoomRepo"
         private const val COLLECTION_ROOMS = "online_rooms"
         const val STATUS_SELECTING_GAME = "selecting_game"
+        const val STATUS_EXPIRED = "expired"
+        const val ROOM_WAIT_TTL_MS = 3 * 60 * 1000L
+
+        fun isUnstartedRoomExpired(
+            snap: DocumentSnapshot,
+            nowMs: Long = System.currentTimeMillis()
+        ): Boolean {
+            val status = snap.getString("status").orEmpty()
+            if (status == STATUS_EXPIRED) return true
+            val isWaitingState = status == STATUS_SELECTING_GAME ||
+                status == TikiTakaOnlineRepository.STATUS_WAITING ||
+                status == FindImposterRepository.STATUS_LOBBY
+            if (!isWaitingState) return false
+            val createdMs = snap.getLong("createdAtMs")
+                ?: snap.getTimestamp("createdAt")?.toDate()?.time
+                ?: 0L
+            return createdMs > 0L && (nowMs - createdMs) >= ROOM_WAIT_TTL_MS
+        }
     }
 }
 

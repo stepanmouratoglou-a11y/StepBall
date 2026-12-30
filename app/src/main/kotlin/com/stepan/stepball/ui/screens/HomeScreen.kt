@@ -35,7 +35,6 @@ import com.stepan.stepball.model.offlineGameModes
 import com.stepan.stepball.ui.components.BottomBar
 import com.stepan.stepball.ui.components.DailyChallengeBentoRow
 import com.stepan.stepball.ui.components.GameModeCard
-import com.stepan.stepball.ui.components.StadiumSpotlightOverlay
 import com.stepan.stepball.ui.components.StreakBadge
 import com.stepan.stepball.ui.components.XpBar
 import com.stepan.stepball.ui.theme.AppSpacing
@@ -53,6 +52,7 @@ import com.stepan.stepball.ui.theme.Secondary95
 fun HomeScreen(
     userStats: UserStats,
     onOnlineClick: () -> Unit = {},
+    onStepHubClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
     onModeClick: (GameMode) -> Unit = {},
@@ -72,10 +72,6 @@ fun HomeScreen(
         .fillMaxSize()
         .background(Background)
     ) {
-        StadiumSpotlightOverlay(
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
-
         Scaffold(
             containerColor = Color.Transparent
         ) { innerPadding ->
@@ -171,6 +167,7 @@ fun HomeScreen(
                         mode = mode,
                         cardColor = if (usePrimary) Primary95 else Secondary95,
                         accentColor = if (usePrimary) Primary else Secondary,
+                        isRewardClaimedToday = userStats.isOfflineModeRewardClaimedToday(mode.id),
                         onClick = { onModeClick(mode) }
                     )
                 }
@@ -180,6 +177,7 @@ fun HomeScreen(
             selectedTab = 0,
             onHomeClick = {},
             onOnlineClick = onOnlineClick,
+            onStepHubClick = onStepHubClick,
             onFriendsClick = onFriendsClick,
             onAccountClick = onAccountClick,
             modifier = Modifier.align(Alignment.BottomCenter)
