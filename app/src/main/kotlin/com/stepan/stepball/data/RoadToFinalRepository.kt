@@ -31,9 +31,17 @@ data class RoadToFinalState(
     val stageBestTrophies: Map<Int, Int> = emptyMap(), // stageIndex (0..4) -> best trophies earned (0..60)
     val attemptedStages: Set<Int> = emptySet(), // stage indices played at least once in this tournament
     val retriesUsed: Int = 0, // max 2 retries per tournament (Stage 1 replays are free!)
+    val freeRefreshAvailable: Boolean = true, // 1 free manual bracket refresh
+    val winRefreshAvailable: Boolean = false, // 1 extra refresh recharged each time you win the tournament
     val cupGrandPrizeClaimed: Boolean = false,
     val unlockedCupTrophies: List<CupTrophy> = emptyList()
 ) {
+    val refreshesAvailable: Int
+        get() = (if (freeRefreshAvailable) 1 else 0) + (if (winRefreshAvailable) 1 else 0)
+
+    val canManualRefresh: Boolean
+        get() = refreshesAvailable > 0
+
     val retriesRemaining: Int
         get() = (RoadToFinalRepository.MAX_RETRIES_PER_TOURNAMENT - retriesUsed).coerceAtLeast(0)
 
@@ -248,6 +256,8 @@ class RoadToFinalRepository(
             .putLong(KEY_SEASON_START_MS, target.seasonStartedAtMs)
             .putString(KEY_THEME_IDS, target.stageThemeIds.joinToString(","))
             .putInt(KEY_RETRIES_USED, target.retriesUsed)
+            .putBoolean(KEY_FREE_REFRESH, target.freeRefreshAvailable)
+            .putBoolean(KEY_WIN_REFRESH, target.winRefreshAvailable)
             .putString(KEY_ATTEMPTED_STAGES, target.attemptedStages.sorted().joinToString(","))
             .putBoolean(KEY_PRIZE_CLAIMED, target.cupGrandPrizeClaimed)
             .putString(KEY_UNLOCKED_CUPS, serializeCupTrophies(target.unlockedCupTrophies))
@@ -300,6 +310,8 @@ class RoadToFinalRepository(
             ?: cupNameForSeason(savedSeason)
         val claimed = prefs.getBoolean(KEY_PRIZE_CLAIMED, false)
         val retriesUsed = prefs.getInt(KEY_RETRIES_USED, 0).coerceIn(0, MAX_RETRIES_PER_TOURNAMENT)
+        val freeRefresh = prefs.getBoolean(KEY_FREE_REFRESH, true)
+        val winRefresh = prefs.getBoolean(KEY_WIN_REFRESH, false)
         val attemptedStages = prefs.getString(KEY_ATTEMPTED_STAGES, null)
             ?.split(",")
             ?.mapNotNull { it.trim().toIntOrNull() }
@@ -317,6 +329,8 @@ class RoadToFinalRepository(
             stageBestTrophies = stageTrophies,
             attemptedStages = attemptedStages,
             retriesUsed = retriesUsed,
+            freeRefreshAvailable = freeRefresh,
+            winRefreshAvailable = winRefresh,
             cupGrandPrizeClaimed = claimed,
             unlockedCupTrophies = savedTrophiesList
         )
@@ -405,6 +419,7 @@ class RoadToFinalRepository(
 
         val finalState = provisional.copy(
             cupGrandPrizeClaimed = current.cupGrandPrizeClaimed || newlyWonCup,
+            winRefreshAvailable = current.winRefreshAvailable || newlyWonCup,
             unlockedCupTrophies = updatedCupList
         )
 
@@ -444,14 +459,42 @@ class RoadToFinalRepository(
     }
 
     /**
+     * Uses 1 manual bracket refresh charge (Free Refresh first, then Tournament-Win Refresh)
+     * to draw 5 fresh random Road to the Final quizzes & reset the current tournament run.
+     */
+    fun useManualRefresh(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val current = _state.value
+        if (!current.canManualRefresh) return false
+        val nextFree = if (current.freeRefreshAvailable) false else current.freeRefreshAvailable
+        val nextWin = if (current.freeRefreshAvailable) current.winRefreshAvailable else false
+        val freshThemes = generateRoadBracketThemeIds(Random(System.nanoTime()))
+        val updated = current.copy(
+            stageThemeIds = freshThemes,
+            stageBestTrophies = (0..4).associateWith { 0 },
+            attemptedStages = emptySet(),
+            retriesUsed = 0,
+            cupGrandPrizeClaimed = false,
+            freeRefreshAvailable = nextFree,
+            winRefreshAvailable = nextWin
+        )
+        persistLocal(updated)
+        _state.value = updated
+        syncStateToFirestore(boundUid, updated)
+        return true
+    }
+
+    /**
      * Immediately starts the next Cup Draw (rotating Cup name + 5 fresh random themes + fresh 7-day cycle).
      */
     fun startNewSeasonDraw(nowMs: Long = System.currentTimeMillis()) {
+        val current = _state.value
         val fresh = createAndSaveFreshSeason(
-            seasonNumber = _state.value.seasonNumber + 1,
+            seasonNumber = current.seasonNumber + 1,
             nowMs = nowMs,
-            existingCupTrophies = _state.value.unlockedCupTrophies,
-            ownerUid = boundUid
+            existingCupTrophies = current.unlockedCupTrophies,
+            ownerUid = boundUid,
+            freeRefreshAvailable = current.freeRefreshAvailable,
+            winRefreshAvailable = current.winRefreshAvailable
         )
         _state.value = fresh
         syncStateToFirestore(boundUid, fresh)
@@ -461,7 +504,9 @@ class RoadToFinalRepository(
         seasonNumber: Int,
         nowMs: Long,
         existingCupTrophies: List<CupTrophy>,
-        ownerUid: String? = boundUid
+        ownerUid: String? = boundUid,
+        freeRefreshAvailable: Boolean = true,
+        winRefreshAvailable: Boolean = false
     ): RoadToFinalState {
         val freshThemes = generateRoadBracketThemeIds(Random(System.nanoTime()))
         val nextCupName = cupNameForSeason(seasonNumber)
@@ -474,6 +519,8 @@ class RoadToFinalRepository(
             stageBestTrophies = (0..4).associateWith { 0 },
             attemptedStages = emptySet(),
             retriesUsed = 0,
+            freeRefreshAvailable = freeRefreshAvailable,
+            winRefreshAvailable = winRefreshAvailable,
             cupGrandPrizeClaimed = false,
             unlockedCupTrophies = existingCupTrophies
         )
@@ -519,6 +566,8 @@ class RoadToFinalRepository(
         private const val KEY_THEME_IDS = "stage_theme_ids"
         private const val KEY_PRIZE_CLAIMED = "grand_prize_claimed"
         private const val KEY_RETRIES_USED = "retries_used"
+        private const val KEY_FREE_REFRESH = "free_refresh_available"
+        private const val KEY_WIN_REFRESH = "win_refresh_available"
         private const val KEY_ATTEMPTED_STAGES = "attempted_stages"
         private const val KEY_UNLOCKED_CUPS = "unlocked_cup_trophies"
         private const val KEY_STAGE_TROPHIES_PREFIX = "stage_best_trophies_"
@@ -561,6 +610,8 @@ class RoadToFinalRepository(
                 "stageBestTrophies" to stageBestMap,
                 "attemptedStages" to state.attemptedStages.sorted(),
                 "retriesUsed" to state.retriesUsed,
+                "freeRefreshAvailable" to state.freeRefreshAvailable,
+                "winRefreshAvailable" to state.winRefreshAvailable,
                 "completedStageCount" to state.completedStageCount,
                 "progressPercent" to state.progressPercent,
                 "cupGrandPrizeClaimed" to state.cupGrandPrizeClaimed,
@@ -604,6 +655,8 @@ class RoadToFinalRepository(
 
             val retriesUsed = (raw["retriesUsed"] as? Number)?.toInt()
                 ?.coerceIn(0, MAX_RETRIES_PER_TOURNAMENT) ?: 0
+            val freeRefresh = raw["freeRefreshAvailable"] as? Boolean ?: true
+            val winRefresh = raw["winRefreshAvailable"] as? Boolean ?: false
             val grandPrizeClaimed = raw["cupGrandPrizeClaimed"] as? Boolean ?: false
 
             val cupTrophies = (raw["unlockedCupTrophies"] as? List<*>)
@@ -633,6 +686,8 @@ class RoadToFinalRepository(
                 stageBestTrophies = stageBest,
                 attemptedStages = attemptedStages,
                 retriesUsed = retriesUsed,
+                freeRefreshAvailable = freeRefresh,
+                winRefreshAvailable = winRefresh,
                 cupGrandPrizeClaimed = grandPrizeClaimed,
                 unlockedCupTrophies = cupTrophies
             )

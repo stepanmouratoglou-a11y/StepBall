@@ -89,6 +89,7 @@ import com.stepan.stepball.model.MyClubState
 import com.stepan.stepball.model.StadiumTier
 import com.stepan.stepball.model.UserStats
 import com.stepan.stepball.ui.components.CelebrationConfettiOverlay
+import com.stepan.stepball.ui.components.ClubBuilderVipBackground
 import com.stepan.stepball.ui.components.CustomClubCrestCanvas
 import com.stepan.stepball.ui.components.CustomClubJerseyCanvas
 import com.stepan.stepball.ui.components.LiveStadiumVisualCanvas
@@ -190,10 +191,13 @@ fun ClubBuilderScreen(
     }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Background)
+        modifier = modifier.fillMaxSize()
     ) {
+        ClubBuilderVipBackground(
+            clubPrimary = clubState.palette.primaryColor,
+            clubAccent = clubState.palette.accentColor,
+            modifier = Modifier.fillMaxSize()
+        )
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -259,7 +263,7 @@ fun ClubBuilderScreen(
                             )
                         }
                         Text(
-                            text = "${clubState.clubTag} • OVR ${clubState.prestigeRating} • VIP CLUB",
+                            text = "${clubState.clubTag} • OVR ${clubState.prestigeRating} • MY CLUB",
                             style = MonoSmall,
                             color = Primary,
                             maxLines = 1,
@@ -1428,29 +1432,6 @@ fun ClubBuilderEntranceOverlay(
                     )
                 )
             )
-            val glowAlpha = contentAlpha.value * 0.55f
-            if (glowAlpha > 0.01f) {
-                val r = 115.dp.toPx() * crestScale.value
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFF4CA64).copy(alpha = glowAlpha),
-                            Color(0xFF10C96F).copy(alpha = glowAlpha * 0.35f),
-                            Color.Transparent
-                        ),
-                        center = center,
-                        radius = r
-                    ),
-                    radius = r,
-                    center = center
-                )
-                drawCircle(
-                    color = Color(0xFFFCE39D).copy(alpha = glowAlpha * 0.7f),
-                    radius = 74.dp.toPx() * crestScale.value,
-                    center = center,
-                    style = Stroke(width = 2.dp.toPx())
-                )
-            }
         }
 
         Column(
@@ -1460,17 +1441,47 @@ fun ClubBuilderEntranceOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            CustomClubCrestCanvas(
-                shape = clubState.crestShape,
-                pattern = clubState.crestPattern,
-                emblem = clubState.crestEmblem,
-                palette = clubState.palette,
-                size = 96.dp,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = crestScale.value
-                    scaleY = crestScale.value
+            Box(
+                modifier = Modifier.size(168.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val glowAlpha = contentAlpha.value * 0.55f
+                    if (glowAlpha > 0.01f) {
+                        val r = 82.dp.toPx() * crestScale.value
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFFF4CA64).copy(alpha = glowAlpha),
+                                    Color(0xFF10C96F).copy(alpha = glowAlpha * 0.35f),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = r
+                            ),
+                            radius = r,
+                            center = center
+                        )
+                        drawCircle(
+                            color = Color(0xFFFCE39D).copy(alpha = glowAlpha * 0.7f),
+                            radius = 66.dp.toPx() * crestScale.value,
+                            center = center,
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                    }
                 }
-            )
+                CustomClubCrestCanvas(
+                    shape = clubState.crestShape,
+                    pattern = clubState.crestPattern,
+                    emblem = clubState.crestEmblem,
+                    palette = clubState.palette,
+                    size = 96.dp,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = crestScale.value
+                        scaleY = crestScale.value
+                    }
+                )
+            }
 
             Surface(
                 shape = FullRoundedShape,
@@ -1489,7 +1500,7 @@ fun ClubBuilderEntranceOverlay(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "VIP CLUB & STADIUM",
+                        text = "MY CLUB & STADIUM",
                         style = MonoSmall,
                         color = Color(0xFFFCE39D)
                     )

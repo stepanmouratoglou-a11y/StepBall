@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -127,6 +129,7 @@ fun FriendsScreen(
     onChallengeFriend: (FriendEntry) -> Unit = {},
     onViewFriendProfile: (FriendEntry) -> Unit = {},
     onSendInvite: suspend (String) -> Result<String> = { Result.failure(IllegalStateException("Sign in to add friends.")) },
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val clipboardManager = LocalClipboardManager.current
@@ -248,6 +251,7 @@ fun FriendsScreen(
     ) {
         Scaffold(containerColor = Color.Transparent) { innerPadding ->
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),

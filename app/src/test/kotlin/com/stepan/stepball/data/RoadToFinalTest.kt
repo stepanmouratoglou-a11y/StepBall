@@ -10,7 +10,12 @@ class RoadToFinalTest {
 
     @Test
     fun themePacksAreRichUniqueAndWellFormed() {
-        assertTrue("Expected at least 20 distinct themes", roadToFinalThemePacks.size >= 20)
+        assertTrue("Expected at least 300 distinct themes, got ${roadToFinalThemePacks.size}", roadToFinalThemePacks.size >= 300)
+        assertEquals(55, roadToFinalThemePacks.count { it.id.startsWith("gs_mix_") })
+        assertEquals(55, roadToFinalThemePacks.count { it.id.startsWith("r16_mix_") })
+        assertEquals(55, roadToFinalThemePacks.count { it.id.startsWith("qf_mix_") })
+        assertEquals(55, roadToFinalThemePacks.count { it.id.startsWith("sf_mix_") })
+        assertEquals(60, roadToFinalThemePacks.count { it.id.startsWith("fin_mix_") })
         assertEquals(
             "All theme IDs must be unique",
             roadToFinalThemePacks.size,
@@ -137,9 +142,19 @@ class RoadToFinalTest {
             stageBestTrophies = mapOf(0 to 50, 1 to 40, 2 to 20, 3 to 0, 4 to 0),
             attemptedStages = setOf(0, 1, 2),
             retriesUsed = 1,
+            freeRefreshAvailable = false,
+            winRefreshAvailable = true,
             cupGrandPrizeClaimed = false,
             unlockedCupTrophies = listOf(cup)
         )
+
+        assertEquals(1, original.refreshesAvailable)
+        assertTrue(original.canManualRefresh)
+        val bothCharges = original.copy(freeRefreshAvailable = true, winRefreshAvailable = true)
+        assertEquals(2, bothCharges.refreshesAvailable)
+        val noCharges = original.copy(freeRefreshAvailable = false, winRefreshAvailable = false)
+        assertEquals(0, noCharges.refreshesAvailable)
+        assertFalse(noCharges.canManualRefresh)
 
         val map = RoadToFinalRepository.toFirestoreMap(original, nowMs = 1_760_000_123_000L)
         assertEquals(2, map["completedStageCount"])

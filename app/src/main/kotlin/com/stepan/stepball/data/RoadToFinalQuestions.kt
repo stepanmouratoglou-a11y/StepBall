@@ -1,6 +1,42 @@
 package com.stepan.stepball.data
 
+import StadiumQuestion
+import com.stepan.stepball.model.CareerPathQuestion
+import com.stepan.stepball.model.ImpostorQuestion
+import com.stepan.stepball.model.MissingXiQuestion
+import com.stepan.stepball.model.PlayerQuestion
+import com.stepan.stepball.model.ScoreQuestion
+import com.stepan.stepball.model.ShirtNumberQuestion
+import com.stepan.stepball.model.TransferQuestion
 import kotlin.random.Random
+
+/**
+ * Optional rich visual payload attached to Road to the Final questions so mixed stages render
+ * the authentic original format of every quiz mode (Pitch XI, Jersey graphic, Transfer ticket,
+ * Scoreboard, Career timeline, Scout dossier, Stadium spec, Impostor grid) with StepHub polish.
+ */
+sealed class RoadQuestionVisual {
+    data class PlayerDossier(val question: PlayerQuestion) : RoadQuestionVisual()
+    data class StadiumCard(val question: StadiumQuestion) : RoadQuestionVisual()
+    data class CareerTimeline(val question: CareerPathQuestion) : RoadQuestionVisual()
+    data class JerseyNumber(val question: ShirtNumberQuestion) : RoadQuestionVisual()
+    data class MissingXiPitch(val question: MissingXiQuestion) : RoadQuestionVisual()
+    data class TransferTicket(val question: TransferQuestion) : RoadQuestionVisual()
+    data class ScoreboardMatch(val question: ScoreQuestion) : RoadQuestionVisual()
+    data class ImpostorGrid(val question: ImpostorQuestion) : RoadQuestionVisual()
+
+    val formatBadge: String
+        get() = when (this) {
+            is PlayerDossier -> "SCOUT DOSSIER"
+            is StadiumCard -> "STADIUM SPEC"
+            is CareerTimeline -> "CAREER PATH"
+            is JerseyNumber -> "SHIRT NUMBER"
+            is MissingXiPitch -> "STARTING XI"
+            is TransferTicket -> "TRANSFER DEAL"
+            is ScoreboardMatch -> "MATCHDAY SCORE"
+            is ImpostorGrid -> "IMPOSTOR"
+        }
+}
 
 /**
  * A single multiple-choice trivia question tied to a specific stadium, club, league, or tournament theme
@@ -11,7 +47,8 @@ data class RoadStageQuestion(
     val prompt: String,
     val correctAnswer: String,
     val options: List<String>,
-    val factNote: String
+    val factNote: String,
+    val visual: RoadQuestionVisual? = null
 )
 
 data class RawRoadQuestion(
@@ -19,7 +56,8 @@ data class RawRoadQuestion(
     val prompt: String,
     val correctAnswer: String,
     val wrongAnswers: List<String>,
-    val factNote: String
+    val factNote: String,
+    val visual: RoadQuestionVisual? = null
 )
 
 enum class RoadStageTier(
@@ -109,14 +147,15 @@ data class RoadThemePack(
                     prompt = raw.prompt,
                     correctAnswer = raw.correctAnswer,
                     options = (distractors + raw.correctAnswer).shuffled(random),
-                    factNote = raw.factNote
+                    factNote = raw.factNote,
+                    visual = raw.visual
                 )
             }
 
     val questionCount: Int get() = rawQuestions.size
 }
 
-val roadToFinalThemePacks: List<RoadThemePack> = listOf(
+private val baseRoadToFinalThemePacks: List<RoadThemePack> = listOf(
     // 1. SAN SIRO (AC Milan & Inter Milan)
     RoadThemePack(
         id = "san_siro",
@@ -1457,6 +1496,10 @@ val roadToFinalThemePacks: List<RoadThemePack> = listOf(
         )
     )
 )
+
+val roadToFinalThemePacks: List<RoadThemePack> by lazy {
+    baseRoadToFinalThemePacks + roadToFinalExtraPacks
+}
 
 fun findRoadThemePack(themeId: String): RoadThemePack? =
     roadToFinalThemePacks.find { it.id == themeId }

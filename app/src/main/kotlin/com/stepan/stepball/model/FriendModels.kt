@@ -34,7 +34,11 @@ data class FriendFullProfile(
     val bestStreak: Int = 0,
     val gamesPlayed: Int = 0,
     val accuracyPercent: Int = 0,
-    val dailyWins: Int = 0
+    val dailyWins: Int = 0,
+    val identityClub: MyClubState? = null,
+    val unlockedCardIds: List<Int> = emptyList(),
+    val pinnedCardIds: List<Int> = emptyList(),
+    val captainCardId: Int? = null
 )
 
 data class FriendRequest(

@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,8 +84,14 @@ import com.stepan.stepball.data.CupTrophy
 import com.stepan.stepball.data.StreakReminderSettings
 import com.stepan.stepball.data.rememberProfileImageBitmap
 import com.stepan.stepball.model.BannerTheme
+import com.stepan.stepball.model.MyClubState
+import com.stepan.stepball.model.StepCard
+import com.stepan.stepball.model.StepCardCollectionState
+import com.stepan.stepball.model.StepCardUtility
 import com.stepan.stepball.model.UserStats
 import com.stepan.stepball.ui.components.BottomBar
+import com.stepan.stepball.ui.components.ClubIdentityProfileCard
+import com.stepan.stepball.ui.components.ProfileCardShowcaseSection
 import com.stepan.stepball.ui.components.StreakBadge
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Background
@@ -109,6 +117,9 @@ import com.stepan.stepball.ui.theme.Tertiary
 @Composable
 fun ProfileScreen(
     userStats: UserStats,
+    clubState: MyClubState? = null,
+    stepCardState: StepCardCollectionState = StepCardCollectionState(),
+    stepCardCatalog: List<StepCard> = emptyList(),
     unlockedCupTrophies: List<CupTrophy> = emptyList(),
     streakReminderSettings: StreakReminderSettings = StreakReminderSettings(),
     onToggleStreakReminder: (Boolean) -> Unit = {},
@@ -119,12 +130,30 @@ fun ProfileScreen(
     onFriendsClick: () -> Unit = {},
     onEditProfileClick: () -> Unit = {},
     onModeBreakdownClick: () -> Unit = {},
+    onClubCardClick: (() -> Unit)? = null,
+    onSetCaptainCard: (Int?) -> Unit = {},
+    onTogglePinnedCard: (Int) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
     var soundEffectsEnabled by remember { mutableStateOf(true) }
     var showReminderTimePicker by remember { mutableStateOf(false) }
+
+    val activeCaptainCard = remember(stepCardState.captainCardId, stepCardCatalog) {
+        stepCardState.captainCardId?.let { id -> stepCardCatalog.find { it.id == id } }
+    }
+    val ownedStepCards = remember(stepCardState.ownedCardCounts, stepCardCatalog) {
+        stepCardCatalog.filter { (stepCardState.ownedCardCounts[it.id] ?: 0) > 0 }
+    }
+    val showcaseStepCards = remember(stepCardState.ownedCardCounts, stepCardState.pinnedCardIds, stepCardCatalog) {
+        StepCardUtility.resolveShowcaseCards(
+            unlockedIds = stepCardState.unlockedCardIds,
+            pinnedIds = stepCardState.pinnedCardIds,
+            catalog = stepCardCatalog
+        )
+    }
 
     Box(
         modifier = modifier
@@ -135,6 +164,7 @@ fun ProfileScreen(
             containerColor = Color.Transparent
         ) { innerPadding ->
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
@@ -178,8 +208,28 @@ fun ProfileScreen(
 
                         PlayerProfileHeaderAndCard(
                             userStats = userStats,
+                            captainCard = activeCaptainCard,
                             onEditProfileClick = onEditProfileClick
                         )
+                    }
+                }
+
+                if (clubState != null) {
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
+                        ) {
+                            Text(
+                                text = "My club",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = OnSurface
+                            )
+                            ClubIdentityProfileCard(
+                                clubState = clubState,
+                                onClick = onClubCardClick
+                            )
+                        }
                     }
                 }
 
@@ -230,6 +280,19 @@ fun ProfileScreen(
                             )
                         }
                     }
+                }
+
+                // 2.2 Top 3 StepCard Showcase & Active Captain Perk (right under Season Stats)
+                item {
+                    ProfileCardShowcaseSection(
+                        showcaseCards = showcaseStepCards,
+                        captainCard = activeCaptainCard,
+                        ownedCards = ownedStepCards,
+                        pinnedCardIds = stepCardState.pinnedCardIds,
+                        canEdit = true,
+                        onSetCaptain = onSetCaptainCard,
+                        onTogglePin = onTogglePinnedCard
+                    )
                 }
 
                 // 2.5 Trophy Cabinet (Season Cup Trophies earned from Road to the Final)
@@ -859,6 +922,7 @@ private fun DailyReminderTimePickerDialog(
 @Composable
 fun PlayerProfileHeaderAndCard(
     userStats: UserStats,
+    captainCard: StepCard? = null,
     onEditProfileClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -968,31 +1032,67 @@ fun PlayerProfileHeaderAndCard(
                         }
                     }
 
-                    // 2. Overlapping circular avatar (starts at 36.dp, half on banner / half on white)
+                    // 2. Overlapping circular avatar (with metallic Captain Badge Frame when Captain equipped!)
+                    val captainPerk = remember(captainCard) { captainCard?.let { StepCardUtility.captainPerkFor(it) } }
                     Box(
                         modifier = Modifier
                             .padding(start = 18.dp, top = 36.dp)
                             .size(70.dp)
-                            .clip(CircleShape)
-                            .background(bannerColor)
-                            .border(3.dp, Color.White, CircleShape),
-                        contentAlignment = Alignment.Center
                     ) {
-                        val currentAvatarBitmap = avatarBitmap
-                        if (currentAvatarBitmap != null) {
-                            Image(
-                                bitmap = currentAvatarBitmap,
-                                contentDescription = "Profile photo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Text(
-                                text = shownInitials,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(bannerColor)
+                                .then(
+                                    if (captainPerk != null) {
+                                        Modifier.border(
+                                            width = 3.5.dp,
+                                            brush = Brush.linearGradient(captainPerk.frameColors),
+                                            shape = CircleShape
+                                        )
+                                    } else {
+                                        Modifier.border(3.dp, Color.White, CircleShape)
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val currentAvatarBitmap = avatarBitmap
+                            if (currentAvatarBitmap != null) {
+                                Image(
+                                    bitmap = currentAvatarBitmap,
+                                    contentDescription = "Profile photo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Text(
+                                    text = shownInitials,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+
+                        if (captainCard != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFF4CA64))
+                                    .border(1.5.dp, Color.White, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "C",
+                                    fontFamily = OutfitFont,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF2B1800)
+                                )
+                            }
                         }
                     }
 

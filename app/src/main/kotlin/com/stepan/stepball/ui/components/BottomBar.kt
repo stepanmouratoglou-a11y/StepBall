@@ -253,7 +253,7 @@ private fun StepHubGlowingCenterButton(
     Box(
         modifier = modifier
             .size(72.dp)
-            .semantics { contentDescription = "StepHub VIP" }
+            .semantics { contentDescription = "StepHub" }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

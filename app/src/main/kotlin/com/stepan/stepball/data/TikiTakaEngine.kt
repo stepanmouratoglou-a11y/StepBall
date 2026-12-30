@@ -7,6 +7,7 @@ import com.stepan.stepball.model.CriterionType
 import com.stepan.stepball.model.GridCriterion
 import com.stepan.stepball.model.GridPlayer
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.InputStream
 import java.text.Normalizer
 import kotlin.random.Random
@@ -224,9 +225,11 @@ class TikiTakaEngine(val players: List<GridPlayer>) {
         fun getInstance(context: Context): TikiTakaEngine {
             cachedInstance?.let { return it }
             return synchronized(this) {
-                cachedInstance ?: fromInputStream(
-                    context.assets.open("players_grid_clean.json")
-                ).also { cachedInstance = it }
+                cachedInstance ?: run {
+                    val stream = runCatching { context.assets.open("players_master.json") }
+                        .getOrElse { context.assets.open("players_grid_clean.json") }
+                    fromInputStream(stream)
+                }.also { cachedInstance = it }
             }
         }
 
@@ -236,7 +239,12 @@ class TikiTakaEngine(val players: List<GridPlayer>) {
         }
 
         fun fromJsonString(jsonText: String): TikiTakaEngine {
-            val array = JSONArray(jsonText)
+            val trimmed = jsonText.trimStart()
+            val array = if (trimmed.startsWith("{")) {
+                JSONObject(trimmed).optJSONArray("players") ?: JSONArray()
+            } else {
+                JSONArray(trimmed)
+            }
             val list = ArrayList<GridPlayer>(array.length())
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)

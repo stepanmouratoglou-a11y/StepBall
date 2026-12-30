@@ -7,17 +7,33 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Stadium
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -31,8 +47,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,6 +60,9 @@ import com.stepan.stepball.model.CrestEmblem
 import com.stepan.stepball.model.CrestPattern
 import com.stepan.stepball.model.CrestShape
 import com.stepan.stepball.model.MyClubState
+import com.stepan.stepball.ui.theme.AppSpacing
+import com.stepan.stepball.ui.theme.DisplayLgMobile
+import com.stepan.stepball.ui.theme.OnPrimaryContainer
 import com.stepan.stepball.ui.theme.SplineSansMonoFont
 import kotlin.math.PI
 import kotlin.math.cos
@@ -911,5 +932,164 @@ fun CustomClubJerseyCanvas(
                 translationY = size.toPx() * 0.14f
             }
         )
+    }
+}
+
+/**
+ * Clean public-profile Identity Club showcase card.
+ * Displays ONLY the customized club-colored card backdrop, the club name, the stadium name,
+ * the custom badge (crest), and the custom home kit (jersey) so players stand out on profiles.
+ */
+@Composable
+fun ClubIdentityProfileCard(
+    clubState: MyClubState,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val cardShape = RoundedCornerShape(24.dp)
+    val baseColor = clubState.palette.primaryColor
+    val midColor = lerp(baseColor, Color(0xFF141112), 0.28f)
+    val goldAccent = Color(0xFFF4CA64)
+    val gradientColors = listOf(baseColor, midColor, Color(0xFFC68A1E))
+
+    val infinite = rememberInfiniteTransition(label = "club_identity_card_shimmer")
+    val shimmerSweep by infinite.animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "club_identity_shimmer_sweep"
+    )
+
+    val interactiveModifier = if (onClick != null) {
+        Modifier.clickable(onClick = onClick)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 10.dp,
+                shape = cardShape,
+                ambientColor = baseColor,
+                spotColor = goldAccent
+            )
+            .clip(cardShape)
+            .background(
+                Brush.linearGradient(
+                    colors = gradientColors,
+                    start = Offset.Zero,
+                    end = Offset(1000f, 700f)
+                )
+            )
+            .border(
+                width = 1.2.dp,
+                color = goldAccent.copy(alpha = 0.55f),
+                shape = cardShape
+            )
+            .then(interactiveModifier)
+    ) {
+        // Diagonal stadium light rays + gentle metallic sheen matching the customized club card
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+
+            val sweepX = w * shimmerSweep
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.13f),
+                        goldAccent.copy(alpha = 0.15f),
+                        Color.Transparent
+                    ),
+                    start = Offset(sweepX - w * 0.32f, 0f),
+                    end = Offset(sweepX + w * 0.22f, h)
+                )
+            )
+
+            rotate(degrees = 28f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+                val stripeWidth = 22.dp.toPx()
+                val gapWidth = 34.dp.toPx()
+                val step = stripeWidth + gapWidth
+                var x = -w
+                while (x < w * 2f) {
+                    drawRect(
+                        color = Color.White.copy(alpha = 0.055f),
+                        topLeft = Offset(x, -h),
+                        size = Size(stripeWidth, h * 3f)
+                    )
+                    x += step
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.GutterXl, vertical = AppSpacing.GutterLg),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = clubState.clubName,
+                    style = DisplayLgMobile,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Stadium,
+                        contentDescription = null,
+                        tint = goldAccent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = clubState.stadiumName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = OnPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color.Black.copy(alpha = 0.24f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    CustomClubCrestCanvas(
+                        shape = clubState.crestShape,
+                        pattern = clubState.crestPattern,
+                        emblem = clubState.crestEmblem,
+                        palette = clubState.palette,
+                        size = 46.dp
+                    )
+                    CustomClubJerseyCanvas(
+                        clubState = clubState,
+                        size = 48.dp
+                    )
+                }
+            }
+        }
     }
 }

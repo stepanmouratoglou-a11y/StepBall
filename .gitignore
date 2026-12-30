@@ -30,3 +30,9 @@ proguard/
 .navigation/
 lint/outputs/
 app/google-services.json
+.env
+app/.env
+scripts/.env
+scripts/.stepcards_cache.json
+scripts/*.tmp
+.env

@@ -50,10 +50,16 @@ import com.stepan.stepball.data.OnlineQuizDuelRepository
 import com.stepan.stepball.data.PresenceRepository
 import com.stepan.stepball.data.PrivateRoomRepository
 import com.stepan.stepball.data.RoadToFinalRepository
+import com.stepan.stepball.data.StepCardRepository
+import com.stepan.stepball.data.StepCrownsRepository
+import com.stepan.stepball.data.StepHubDailyRepository
 import com.stepan.stepball.data.StreakReminderManager
 import com.stepan.stepball.data.TikiTakaEngine
 import com.stepan.stepball.data.TikiTakaOnlineRepository
 import com.stepan.stepball.data.UserStatsRepository
+import com.stepan.stepball.model.DailyMatchLeaderboardEntry
+import com.stepan.stepball.model.DailyObjectiveReward
+import com.stepan.stepball.model.DailyObjectiveType
 import com.stepan.stepball.model.FriendEntry
 import com.stepan.stepball.model.FriendH2HRecord
 import com.stepan.stepball.model.FriendRequest
@@ -61,9 +67,17 @@ import com.stepan.stepball.model.GameInvite
 import com.stepan.stepball.model.GameMode
 import com.stepan.stepball.model.H2HOutcome
 import com.stepan.stepball.model.OnlineRoomHeader
+import com.stepan.stepball.model.PackOpenResult
 import com.stepan.stepball.model.StadiumTier
+import com.stepan.stepball.model.StepCardUtility
+import com.stepan.stepball.model.StepCrownLeaderboardEntry
+import com.stepan.stepball.model.StepHubDailyGenerator
+import com.stepan.stepball.model.StepPackTier
+import com.stepan.stepball.model.VaultCosmeticTarget
+import com.stepan.stepball.model.VaultOfferKind
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -78,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import com.stepan.stepball.model.UserStats
 import com.stepan.stepball.model.onlineGameModes
 import com.stepan.stepball.ui.components.CelebrationConfettiOverlay
+import com.stepan.stepball.ui.components.StepCardModeEntranceOverlay
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.OnSurface
 import com.stepan.stepball.ui.theme.OnSurfaceVariant
@@ -104,12 +119,20 @@ import com.stepan.stepball.ui.screens.MixedQuizScreen
 import com.stepan.stepball.ui.screens.ModeBreakdownScreen
 import com.stepan.stepball.ui.screens.OnlinePlayScreen
 import com.stepan.stepball.ui.screens.OnlineQuizDuelScreen
+import com.stepan.stepball.ui.screens.PackRevealDialog
 import com.stepan.stepball.ui.screens.PrivateRoomLobbyScreen
 import com.stepan.stepball.ui.screens.ProfileScreen
 import com.stepan.stepball.ui.screens.RoadToFinalEntranceOverlay
 import com.stepan.stepball.ui.screens.RoadToFinalScreen
+import com.stepan.stepball.ui.screens.StepCardClashScreen
+import com.stepan.stepball.ui.screens.StepDraftXiScreen
+import com.stepan.stepball.ui.screens.StepHigherLowerScreen
 import com.stepan.stepball.ui.screens.StepHubEntranceOverlay
+import com.stepan.stepball.ui.screens.StepHubLeaderboardScreen
 import com.stepan.stepball.ui.screens.StepHubScreen
+import com.stepan.stepball.ui.screens.StepMysteryCardScreen
+import com.stepan.stepball.ui.screens.StepPacksScreen
+import com.stepan.stepball.ui.screens.StepShootoutScreen
 import com.stepan.stepball.ui.screens.TikiTakaScreen
 import com.stepan.stepball.ui.screens.Top5Screen
 import com.stepan.stepball.ui.screens.WhosTheImpostorScreen
@@ -119,6 +142,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private sealed interface AppDestination {
+    val key: String
+    data object MainTabs : AppDestination { override val key = "main_tabs" }
+    data class OnlineRoom(val header: OnlineRoomHeader, val uid: String) : AppDestination {
+        override val key = "room_${header.roomCode}"
+    }
+    data object RoadToFinal : AppDestination { override val key = "road_to_final" }
+    data object ClubBuilder : AppDestination { override val key = "club_builder" }
+    data object StepHubLeaderboard : AppDestination { override val key = "stephub_leaderboard" }
+    data class StepCardGame(val modeId: String) : AppDestination { override val key = "stepcard_$modeId" }
+    data object ModeBreakdown : AppDestination { override val key = "mode_breakdown" }
+    data object EditProfile : AppDestination { override val key = "edit_profile" }
+    data class FriendProfile(val friend: FriendEntry) : AppDestination { override val key = "friend_${friend.id}" }
+    data class OfflineQuiz(val mode: GameMode, val sessionId: Int) : AppDestination {
+        override val key = "quiz_${mode.id}_$sessionId"
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -137,6 +178,9 @@ class MainActivity : ComponentActivity() {
         val streakReminderManager = StreakReminderManager(applicationContext)
         val roadToFinalRepository = RoadToFinalRepository(applicationContext)
         val clubBuilderRepository = ClubBuilderRepository(applicationContext)
+        val stepCardRepository = StepCardRepository(applicationContext)
+        val stepCrownsRepository = StepCrownsRepository(applicationContext)
+        val stepHubDailyRepository = StepHubDailyRepository(applicationContext)
         streakReminderManager.rescheduleIfEnabled()
 
         setContent {
@@ -147,6 +191,11 @@ class MainActivity : ComponentActivity() {
                 var continuedAsGuest by rememberSaveable { mutableStateOf(false) }
                 var selectedTab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
                 val tabHistory = remember { mutableStateListOf<Int>() }
+                val homeListState = rememberLazyListState()
+                val onlineListState = rememberLazyListState()
+                val stepHubListState = rememberLazyListState()
+                val friendsListState = rememberLazyListState()
+                val profileListState = rememberLazyListState()
                 var activeMode by remember { mutableStateOf<GameMode?>(null) }
                 var showQuizExitDialog by remember { mutableStateOf(false) }
                 var activeOnlineRoom by remember { mutableStateOf<OnlineRoomHeader?>(null) }
@@ -154,11 +203,15 @@ class MainActivity : ComponentActivity() {
                 var showStepHubEntrance by remember { mutableStateOf(false) }
                 var showRoadToFinalEntrance by remember { mutableStateOf(false) }
                 var showClubBuilderEntrance by remember { mutableStateOf(false) }
+                var pendingStepCardEntranceMode by remember { mutableStateOf<String?>(null) }
                 var quizSessionId by remember { mutableIntStateOf(0) }
                 var isEditingProfile by remember { mutableStateOf(false) }
                 var isViewingModeBreakdown by remember { mutableStateOf(false) }
                 var isInRoadToFinal by remember { mutableStateOf(false) }
                 var isInClubBuilder by remember { mutableStateOf(false) }
+                var isViewingStepHubLeaderboard by remember { mutableStateOf(false) }
+                var activeStepCardMode by remember { mutableStateOf<String?>(null) }
+                var pendingStepHubPackReveal by remember { mutableStateOf<PackOpenResult?>(null) }
                 var viewingFriendProfile by remember { mutableStateOf<FriendEntry?>(null) }
                 var hasNotificationPermission by remember {
                     mutableStateOf(friendRequestNotifier.hasNotificationPermission())
@@ -190,6 +243,8 @@ class MainActivity : ComponentActivity() {
                             isViewingModeBreakdown = false
                             isInRoadToFinal = false
                             isInClubBuilder = false
+                            isViewingStepHubLeaderboard = false
+                            activeStepCardMode = null
                             viewingFriendProfile = null
                             showLoadingScreen = false
                             navigateToTab(targetTab)
@@ -226,6 +281,8 @@ class MainActivity : ComponentActivity() {
                         activeMode != null ||
                         isInRoadToFinal ||
                         isInClubBuilder ||
+                        isViewingStepHubLeaderboard ||
+                        activeStepCardMode != null ||
                         isEditingProfile ||
                         isViewingModeBreakdown ||
                         viewingFriendProfile != null ||
@@ -239,6 +296,8 @@ class MainActivity : ComponentActivity() {
                         activeMode != null -> showQuizExitDialog = true
                         isInRoadToFinal -> isInRoadToFinal = false
                         isInClubBuilder -> isInClubBuilder = false
+                        isViewingStepHubLeaderboard -> isViewingStepHubLeaderboard = false
+                        activeStepCardMode != null -> activeStepCardMode = null
                         isEditingProfile -> isEditingProfile = false
                         isViewingModeBreakdown -> isViewingModeBreakdown = false
                         viewingFriendProfile != null -> viewingFriendProfile = null
@@ -301,19 +360,24 @@ class MainActivity : ComponentActivity() {
                     if (total > 0 && correct * 10 >= total * 7) {
                         confettiTrigger += 1
                     }
+                    val activeCap = stepCardRepository.state.value.captainCardId?.let { id ->
+                        stepCardRepository.getCatalog().find { it.id == id }
+                    }
+                    val (boostedXp, captainBonus) = StepCardUtility.applyCaptainXpBonus(activeCap, modeId, xpEarned)
                     scope.launch {
                         val outcome = statsRepository.recordGameResult(
                             modeId = modeId,
                             correctAnswers = correct,
                             totalQuestions = total,
-                            xpEarned = xpEarned,
+                            xpEarned = boostedXp,
                             uid = currentUid,
                             isOfflineMode = true
                         )
+                        val capTag = if (captainBonus > 0 && !outcome.alreadyClaimedToday) " (incl. +$captainBonus Captain XP)" else ""
                         val msg = if (outcome.alreadyClaimedToday) {
                             "Practice round saved! Daily XP & StepCoins for this mode reset tomorrow."
                         } else {
-                            "+${outcome.xpAwarded} XP • +${outcome.coinsAwarded} StepCoins earned!"
+                            "+${outcome.xpAwarded} XP$capTag • +${outcome.coinsAwarded} StepCoins earned!"
                         }
                         Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
                     }
@@ -323,6 +387,52 @@ class MainActivity : ComponentActivity() {
                 val streakReminderSettings by streakReminderManager.settings.collectAsState()
                 val roadToFinalState by roadToFinalRepository.state.collectAsState()
                 val clubState by clubBuilderRepository.state.collectAsState()
+                val stepCardState by stepCardRepository.state.collectAsState()
+                val stepCardCatalog = remember { stepCardRepository.getCatalog() }
+                val activeCaptainCard = remember(stepCardState.captainCardId, stepCardCatalog) {
+                    stepCardState.captainCardId?.let { id -> stepCardCatalog.find { it.id == id } }
+                }
+                val scoutedPlayerKeys = remember(stepCardState.ownedCardCounts, stepCardCatalog) {
+                    StepCardUtility.buildScoutedNameKeys(stepCardState.unlockedCardIds, stepCardCatalog)
+                }
+                val stepCrownsState by stepCrownsRepository.state.collectAsState()
+                val stepHubDailyState by stepHubDailyRepository.state.collectAsState()
+                val stepHubLeaderboard by remember(currentUid) {
+                    if (currentUid != null) stepCrownsRepository.observeStepHubLeaderboard(currentUid)
+                    else flowOf(emptyList<StepCrownLeaderboardEntry>())
+                }.collectAsState(initial = emptyList())
+                val dailyMatchLeaderboardAll by remember(currentUid, stepHubDailyState.date) {
+                    if (currentUid != null) {
+                        stepHubDailyRepository.observeDailyMatchLeaderboard(currentUid, stepHubDailyState.date)
+                    } else {
+                        flowOf(emptyList<DailyMatchLeaderboardEntry>())
+                    }
+                }.collectAsState(initial = emptyList())
+
+                fun awardStepHubCrowns(baseReward: Int, wrongAnswers: Int, wonMatch: Boolean) {
+                    val delta = stepCrownsRepository.recordStepHubMatch(
+                        baseRewardCrowns = baseReward,
+                        wrongAnswersCount = wrongAnswers,
+                        wonMatch = wonMatch
+                    )
+                    scope.launch {
+                        statsRepository.setTrophiesLocal(delta.newCrowns)
+                    }
+                    if (delta.promoted) confettiTrigger += 1
+                    val sign = if (delta.netDelta >= 0) "+${delta.netDelta}" else "${delta.netDelta}"
+                    val promoMsg = when {
+                        delta.promoted -> " • PROMOTED to ${delta.newDivision.title}!"
+                        delta.protectedByLegendaryFloor -> " • Legendary Floor Protected!"
+                        delta.shieldSaved > 0 -> " • Shield saved +${delta.shieldSaved}!"
+                        delta.dailySurgeBonus > 0 -> " • Daily +25 Surge!"
+                        else -> ""
+                    }
+                    Toast.makeText(
+                        applicationContext,
+                        "$sign StepCrowns (${delta.newDivision.title})$promoMsg",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
 
                 LaunchedEffect(isInRoadToFinal, selectedTab) {
                     roadToFinalRepository.refreshIfWeeklyCycleElapsed()
@@ -357,15 +467,24 @@ class MainActivity : ComponentActivity() {
                         )
                         roadToFinalRepository.bindUser(currentUid)
                         clubBuilderRepository.bindUser(currentUid)
+                        stepCardRepository.bindUser(currentUid)
+                        stepCrownsRepository.bindUser(currentUid)
+                        stepHubDailyRepository.bindUser(currentUid)
                     } else {
                         roadToFinalRepository.unbindUser()
                         clubBuilderRepository.unbindUser()
+                        stepCardRepository.unbindUser()
+                        stepCrownsRepository.unbindUser()
+                        stepHubDailyRepository.unbindUser()
                     }
                 }
                 DisposableEffect(Unit) {
                     onDispose {
                         roadToFinalRepository.unbindUser()
                         clubBuilderRepository.unbindUser()
+                        stepCardRepository.unbindUser()
+                        stepCrownsRepository.unbindUser()
+                        stepHubDailyRepository.unbindUser()
                     }
                 }
 
@@ -475,344 +594,45 @@ class MainActivity : ComponentActivity() {
                         onAuthSuccess = { /* authStateFlow updates currentUser automatically */ },
                         onContinueAsGuest = { continuedAsGuest = true }
                     )
-                } else if (activeOnlineRoom != null && currentUid != null) {
-                    val effectiveHeader = liveRoomHeader ?: activeOnlineRoom!!
-                    val roomCode = effectiveHeader.roomCode
-                    val roomStatus = effectiveHeader.status
-                    val roomModeId = effectiveHeader.modeId
-
-                    when {
-                        roomStatus == PrivateRoomRepository.STATUS_SELECTING_GAME -> {
-                            PrivateRoomLobbyScreen(
-                                roomCode = roomCode,
-                                currentUid = currentUid,
-                                friends = friends,
-                                repository = privateRoomRepository,
-                                onInviteFriendToRoom = { friend, code, chosenMode ->
-                                    onlineRepository.sendGameInvite(
-                                        fromUid = currentUid,
-                                        fromName = resolvedPlayerName(),
-                                        toUid = friend.id,
-                                        roomCode = code,
-                                        modeId = chosenMode?.id ?: "lobby",
-                                        modeTitle = chosenMode?.title ?: "Private Room"
-                                    )
-                                },
-                                onLeaveRoom = { showRoomExitDialog = true }
-                            )
-                        }
-                        roomModeId == FindImposterRepository.MODE_ID -> {
-                            FindTheImposterScreen(
-                                roomCode = roomCode,
-                                currentUid = currentUid,
-                                friends = friends,
-                                repository = findImposterRepository,
-                                onInviteFriendToRoom = { friend, code ->
-                                    onlineRepository.sendGameInvite(
-                                        fromUid = currentUid,
-                                        fromName = resolvedPlayerName(),
-                                        toUid = friend.id,
-                                        roomCode = code,
-                                        modeId = FindImposterRepository.MODE_ID,
-                                        modeTitle = "Find the Imposter"
-                                    )
-                                },
-                                onRoundXpEarned = { won, xpEarned ->
-                                    scope.launch {
-                                        val coins = UserStatsRepository.onlineMatchCoins(won = won)
-                                        val outcome = statsRepository.recordGameResult(
-                                            modeId = "find_imposter",
-                                            correctAnswers = if (won) 1 else 0,
-                                            totalQuestions = 1,
-                                            xpEarned = xpEarned,
-                                            uid = currentUid,
-                                            coinRewardOverride = coins
-                                        )
-                                        Toast.makeText(
-                                            applicationContext,
-                                            "+${outcome.xpAwarded} XP • +${outcome.coinsAwarded} StepCoins!",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                },
-                                onH2HRoundResult = { opponents, iWon, matchKey ->
-                                    scope.launch {
-                                        val outcome = if (iWon) H2HOutcome.WIN else H2HOutcome.LOSS
-                                        opponents.forEach { rival ->
-                                            h2hRepository.recordH2HMatch(
-                                                myUid = currentUid,
-                                                opponentUid = rival.uid,
-                                                opponentName = rival.displayName,
-                                                opponentInitials = rival.initials,
-                                                modeId = FindImposterRepository.MODE_ID,
-                                                outcome = outcome,
-                                                matchKey = "${matchKey}_${rival.uid}"
-                                            )
-                                        }
-                                    }
-                                },
-                                onLeaveRoom = { showRoomExitDialog = true }
-                            )
-                        }
-                        onlineGameModes.any { it.id == roomModeId && it.isQuizDuel } -> {
-                            OnlineQuizDuelScreen(
-                                roomCode = roomCode,
-                                currentUid = currentUid,
-                                currentUserName = resolvedPlayerName(),
-                                repository = onlineQuizDuelRepository,
-                                onDuelFinished = { modeId, oppUid, oppName, oppInitials, won, draw, xpEarned, matchKey ->
-                                    if (won) {
-                                        confettiTrigger += 1
-                                    }
-                                    scope.launch {
-                                        val coins = UserStatsRepository.onlineMatchCoins(won = won, draw = draw)
-                                        val outcome = statsRepository.recordGameResult(
-                                            modeId = modeId,
-                                            correctAnswers = if (won) 1 else 0,
-                                            totalQuestions = 1,
-                                            xpEarned = xpEarned,
-                                            uid = currentUid,
-                                            coinRewardOverride = coins
-                                        )
-                                        Toast.makeText(
-                                            applicationContext,
-                                            "+${outcome.xpAwarded} XP • +${outcome.coinsAwarded} StepCoins!",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                        val outcomeH2H = when {
-                                            won -> H2HOutcome.WIN
-                                            draw -> H2HOutcome.DRAW
-                                            else -> H2HOutcome.LOSS
-                                        }
-                                        h2hRepository.recordH2HMatch(
-                                            myUid = currentUid,
-                                            opponentUid = oppUid,
-                                            opponentName = oppName,
-                                            opponentInitials = oppInitials,
-                                            modeId = modeId,
-                                            outcome = outcomeH2H,
-                                            matchKey = matchKey
-                                        )
-                                    }
-                                },
-                                onLeaveRoom = { showRoomExitDialog = true }
-                            )
-                        }
-                        else -> {
-                            TikiTakaScreen(
-                                roomCode = roomCode,
-                                currentUid = currentUid,
-                                onlineRepository = onlineRepository,
-                                onMatchXpEarned = { won, draw, xpEarned ->
-                                    scope.launch {
-                                        val coins = UserStatsRepository.onlineMatchCoins(won = won, draw = draw)
-                                        val outcome = statsRepository.recordGameResult(
-                                            modeId = "tiki_taka",
-                                            correctAnswers = if (won) 1 else 0,
-                                            totalQuestions = 1,
-                                            xpEarned = xpEarned,
-                                            uid = currentUid,
-                                            coinRewardOverride = coins
-                                        )
-                                        Toast.makeText(
-                                            applicationContext,
-                                            "+${outcome.xpAwarded} XP • +${outcome.coinsAwarded} StepCoins!",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                },
-                                onH2HResult = { oppUid, oppName, oppInitials, won, draw, matchKey ->
-                                    scope.launch {
-                                        val outcome = when {
-                                            won -> H2HOutcome.WIN
-                                            draw -> H2HOutcome.DRAW
-                                            else -> H2HOutcome.LOSS
-                                        }
-                                        h2hRepository.recordH2HMatch(
-                                            myUid = currentUid,
-                                            opponentUid = oppUid,
-                                            opponentName = oppName,
-                                            opponentInitials = oppInitials,
-                                            modeId = "tiki_taka",
-                                            outcome = outcome,
-                                            matchKey = matchKey
-                                        )
-                                    }
-                                },
-                                onLeaveRoom = { showRoomExitDialog = true }
-                            )
-                        }
-                    }
-                } else if (isInRoadToFinal) {
-                    RoadToFinalScreen(
-                        userStats = userStats,
-                        roadState = roadToFinalState,
-                        onBeginStageAttempt = { stageIndex ->
-                            roadToFinalRepository.beginStageAttempt(stageIndex)
-                        },
-                        onStageFinished = { stageIndex, correct, total, earnedTrophies ->
-                            val outcome = roadToFinalRepository.recordStageResult(
-                                stageIndex = stageIndex,
-                                correctAnswers = correct,
-                                earnedTrophies = earnedTrophies
-                            )
-                            if (outcome.newlyWonCup || outcome.qualifiedStage) {
-                                confettiTrigger += 1
-                            }
-                            scope.launch {
-                                if (outcome.awardedWalletTrophies > 0) {
-                                    statsRepository.awardTrophies(outcome.awardedWalletTrophies, uid = currentUid)
-                                }
-                                val gameOutcome = statsRepository.recordGameResult(
-                                    modeId = "road_to_final",
-                                    correctAnswers = correct,
-                                    totalQuestions = total,
-                                    xpEarned = outcome.stageXpAwarded,
-                                    uid = currentUid
-                                )
-                                Toast.makeText(
-                                    applicationContext,
-                                    "+${gameOutcome.xpAwarded} XP • +${gameOutcome.coinsAwarded} StepCoins!",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        },
-                        onStartNewSeasonDraw = {
-                            roadToFinalRepository.startNewSeasonDraw()
-                        },
-                        onBackClick = { isInRoadToFinal = false }
-                    )
-                } else if (isInClubBuilder) {
-                    ClubBuilderScreen(
-                        userStats = userStats,
-                        clubState = clubState,
-                        unlockedCupTrophies = roadToFinalState.unlockedCupTrophies,
-                        onUpgradeStadium = { costCoins ->
-                            val spent = statsRepository.spendCoins(costCoins, uid = currentUid)
-                            if (!spent) {
-                                Result.failure(
-                                    IllegalStateException("Not enough StepCoins! Play matches to earn more.")
-                                )
-                            } else {
-                                val upgraded = clubBuilderRepository.applyStadiumUpgrade()
-                                if (upgraded == StadiumTier.ICONIC_ARENA) {
-                                    roadToFinalRepository.unlockMilestoneTrophy(
-                                        CupTrophy(
-                                            id = "club_arena_90k",
-                                            seasonNumber = roadToFinalState.seasonNumber,
-                                            cupName = "ARCHITECT'S CROWN",
-                                            finalVenue = clubBuilderRepository.state.value.stadiumName,
-                                            earnedAtMs = System.currentTimeMillis()
-                                        )
-                                    )
-                                    confettiTrigger += 1
-                                }
-                                Result.success(upgraded)
-                            }
-                        },
-                        onSelectShape = { shape, cost ->
-                            val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
-                            if (ok) clubBuilderRepository.unlockAndEquipShape(shape)
-                            ok
-                        },
-                        onSelectPattern = { pattern, cost ->
-                            val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
-                            if (ok) clubBuilderRepository.unlockAndEquipPattern(pattern)
-                            ok
-                        },
-                        onSelectEmblem = { emblem, cost ->
-                            val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
-                            if (ok) clubBuilderRepository.unlockAndEquipEmblem(emblem)
-                            ok
-                        },
-                        onSelectPalette = { palette, cost ->
-                            val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
-                            if (ok) clubBuilderRepository.unlockAndEquipPalette(palette)
-                            ok
-                        },
-                        onSelectKit = { kit, cost ->
-                            val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
-                            if (ok) clubBuilderRepository.unlockAndEquipKit(kit)
-                            ok
-                        },
-                        onUpdateIdentity = { clubName, clubTag, stadiumName, kitNumber ->
-                            clubBuilderRepository.updateIdentity(
-                                clubName = clubName,
-                                clubTag = clubTag,
-                                stadiumName = stadiumName,
-                                kitNumber = kitNumber
-                            )
-                        },
-                        onClaimMatchdayIncome = {
-                            val earned = clubBuilderRepository.markMatchdayIncomeClaimed()
-                            if (earned > 0) {
-                                statsRepository.awardCoins(earned, uid = currentUid)
-                            }
-                            earned
-                        },
-                        onBackClick = { isInClubBuilder = false }
-                    )
-                } else if (isViewingModeBreakdown) {
-                    ModeBreakdownScreen(
-                        userStats = userStats,
-                        onBackClick = { isViewingModeBreakdown = false }
-                    )
-                } else if (isEditingProfile) {
-                    EditProfileScreen(
-                        initialProfile = userStats.profile,
-                        currentLevel = userStats.currentLevel,
-                        onSave = { updated ->
-                            scope.launch {
-                                statsRepository.updateProfile(updated, uid = currentUid)
-                                isEditingProfile = false
-                            }
-                        },
-                        onCancel = { isEditingProfile = false }
-                    )
-                } else if (viewingFriendProfile != null) {
-                    val targetFriend = viewingFriendProfile!!
-                    FriendProfileScreen(
-                        friend = targetFriend,
-                        friendsRepository = friendsRepository,
-                        h2hRecord = h2hRecords[targetFriend.id],
-                        onBackClick = { viewingFriendProfile = null },
-                        onChallengeFriend = { challenged ->
-                            viewingFriendProfile = null
-                            if (currentUid != null) {
-                                scope.launch {
-                                    privateRoomRepository.createGenericPrivateRoom(
-                                        hostUid = currentUid,
-                                        hostName = resolvedPlayerName(),
-                                        hostInitials = resolvedPlayerInitials()
-                                    ).onSuccess { code ->
-                                        onlineRepository.sendGameInvite(
-                                            fromUid = currentUid,
-                                            fromName = resolvedPlayerName(),
-                                            toUid = challenged.id,
-                                            roomCode = code,
-                                            modeId = "lobby",
-                                            modeTitle = "Private Room"
-                                        )
-                                        activeOnlineRoom = OnlineRoomHeader(
-                                            roomCode = code,
-                                            modeId = "",
-                                            status = PrivateRoomRepository.STATUS_SELECTING_GAME
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    )
                 } else {
+                    val currentDestination: AppDestination = when {
+                        activeOnlineRoom != null && currentUid != null ->
+                            AppDestination.OnlineRoom(liveRoomHeader ?: activeOnlineRoom!!, currentUid)
+                        isInRoadToFinal -> AppDestination.RoadToFinal
+                        isInClubBuilder -> AppDestination.ClubBuilder
+                        isViewingStepHubLeaderboard -> AppDestination.StepHubLeaderboard
+                        activeStepCardMode != null -> AppDestination.StepCardGame(activeStepCardMode!!)
+                        isViewingModeBreakdown -> AppDestination.ModeBreakdown
+                        isEditingProfile -> AppDestination.EditProfile
+                        viewingFriendProfile != null -> AppDestination.FriendProfile(viewingFriendProfile!!)
+                        activeMode != null -> AppDestination.OfflineQuiz(activeMode!!, quizSessionId)
+                        else -> AppDestination.MainTabs
+                    }
+
                     AnimatedContent(
-                        targetState = activeMode,
-                        contentKey = { mode ->
-                            if (mode != null) "quiz_${mode.id}_$quizSessionId" else "main_tabs"
-                        },
+                        targetState = currentDestination,
+                        contentKey = { it.key },
                         transitionSpec = {
-                            if (targetState != null) {
-                                // Entering a quiz: quiz gently rises & scales in while Home recedes slightly back
-                                (fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                            val isGoingBack = targetState is AppDestination.MainTabs && initialState !is AppDestination.MainTabs
+                            if (isGoingBack) {
+                                // Smooth back transition: previous screen gently scales & fades forward while leaving screen glides down & fades out
+                                (fadeIn(animationSpec = tween(280, easing = FastOutSlowInEasing)) +
+                                    scaleIn(
+                                        initialScale = 0.95f,
+                                        animationSpec = tween(280, easing = FastOutSlowInEasing)
+                                    )) togetherWith
+                                    (fadeOut(animationSpec = tween(240, easing = FastOutSlowInEasing)) +
+                                        scaleOut(
+                                            targetScale = 0.93f,
+                                            animationSpec = tween(250, easing = FastOutSlowInEasing)
+                                        ) +
+                                        slideOutVertically(
+                                            targetOffsetY = { it / 14 },
+                                            animationSpec = tween(260, easing = FastOutSlowInEasing)
+                                        ))
+                            } else {
+                                // Entering a game or sub-screen: rises & springs gently in while underlying screen recedes
+                                (fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)) +
                                     scaleIn(
                                         initialScale = 0.94f,
                                         animationSpec = spring(
@@ -821,36 +641,650 @@ class MainActivity : ComponentActivity() {
                                         )
                                     ) +
                                     slideInVertically(
-                                        initialOffsetY = { it / 16 },
-                                        animationSpec = tween(240, easing = FastOutSlowInEasing)
+                                        initialOffsetY = { it / 15 },
+                                        animationSpec = tween(260, easing = FastOutSlowInEasing)
                                     )) togetherWith
-                                    (fadeOut(animationSpec = tween(170)) +
+                                    (fadeOut(animationSpec = tween(190, easing = FastOutSlowInEasing)) +
                                         scaleOut(
                                             targetScale = 0.95f,
-                                            animationSpec = tween(190, easing = FastOutSlowInEasing)
-                                        ))
-                            } else {
-                                // Returning from a quiz: quiz subtly shrinks away while Home comes back forward
-                                (fadeIn(animationSpec = tween(210, easing = FastOutSlowInEasing)) +
-                                    scaleIn(
-                                        initialScale = 0.96f,
-                                        animationSpec = tween(220, easing = FastOutSlowInEasing)
-                                    )) togetherWith
-                                    (fadeOut(animationSpec = tween(160)) +
-                                        scaleOut(
-                                            targetScale = 0.94f,
-                                            animationSpec = tween(180, easing = FastOutSlowInEasing)
-                                        ) +
-                                        slideOutVertically(
-                                            targetOffsetY = { it / 18 },
-                                            animationSpec = tween(180, easing = FastOutSlowInEasing)
+                                            animationSpec = tween(210, easing = FastOutSlowInEasing)
                                         ))
                             }
                         },
-                        label = "quiz_screen_transition"
-                    ) { mode ->
-                        if (mode != null) {
-                            key(quizSessionId) {
+                        label = "app_destination_transition"
+                    ) { destination ->
+                        when (destination) {
+                        is AppDestination.OnlineRoom -> {
+                            val effectiveHeader = if (liveRoomHeader?.roomCode == destination.header.roomCode) {
+                                liveRoomHeader!!
+                            } else {
+                                destination.header
+                            }
+                            val roomCode = effectiveHeader.roomCode
+                            val roomStatus = effectiveHeader.status
+                            val roomModeId = effectiveHeader.modeId
+                            val roomUid = destination.uid
+
+                            when {
+                                roomStatus == PrivateRoomRepository.STATUS_SELECTING_GAME -> {
+                                    PrivateRoomLobbyScreen(
+                                        roomCode = roomCode,
+                                        currentUid = roomUid,
+                                        friends = friends,
+                                        repository = privateRoomRepository,
+                                        onInviteFriendToRoom = { friend, code, chosenMode ->
+                                            onlineRepository.sendGameInvite(
+                                                fromUid = roomUid,
+                                                fromName = resolvedPlayerName(),
+                                                toUid = friend.id,
+                                                roomCode = code,
+                                                modeId = chosenMode?.id ?: "lobby",
+                                                modeTitle = chosenMode?.title ?: "Private Room"
+                                            )
+                                        },
+                                        onLeaveRoom = { showRoomExitDialog = true }
+                                    )
+                                }
+                                roomModeId == FindImposterRepository.MODE_ID -> {
+                                    FindTheImposterScreen(
+                                        roomCode = roomCode,
+                                        currentUid = roomUid,
+                                        friends = friends,
+                                        repository = findImposterRepository,
+                                        onInviteFriendToRoom = { friend, code ->
+                                            onlineRepository.sendGameInvite(
+                                                fromUid = roomUid,
+                                                fromName = resolvedPlayerName(),
+                                                toUid = friend.id,
+                                                roomCode = code,
+                                                modeId = FindImposterRepository.MODE_ID,
+                                                modeTitle = "Find the Imposter"
+                                            )
+                                        },
+                                        onRoundXpEarned = { won, xpEarned ->
+                                            scope.launch {
+                                                val coins = UserStatsRepository.onlineMatchCoins(won = won)
+                                                val outcome = statsRepository.recordGameResult(
+                                                    modeId = "find_imposter",
+                                                    correctAnswers = if (won) 1 else 0,
+                                                    totalQuestions = 1,
+                                                    xpEarned = xpEarned,
+                                                    uid = roomUid,
+                                                    coinRewardOverride = coins
+                                                )
+                                                Toast.makeText(
+                                                    applicationContext,
+                                                    "+${outcome.xpAwarded} XP • +${outcome.coinsAwarded} StepCoins!",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        },
+                                        onH2HRoundResult = { opponents, iWon, matchKey ->
+                                            scope.launch {
+                                                val outcome = if (iWon) H2HOutcome.WIN else H2HOutcome.LOSS
+                                                opponents.forEach { rival ->
+                                                    h2hRepository.recordH2HMatch(
+                                                        myUid = roomUid,
+                                                        opponentUid = rival.uid,
+                                                        opponentName = rival.displayName,
+                                                        opponentInitials = rival.initials,
+                                                        modeId = FindImposterRepository.MODE_ID,
+                                                        outcome = outcome,
+                                                        matchKey = "${matchKey}_${rival.uid}"
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onLeaveRoom = { showRoomExitDialog = true }
+                                    )
+                                }
+                                onlineGameModes.any { it.id == roomModeId && it.isQuizDuel } -> {
+                                    OnlineQuizDuelScreen(
+                                        roomCode = roomCode,
+                                        currentUid = roomUid,
+                                        currentUserName = resolvedPlayerName(),
+                                        repository = onlineQuizDuelRepository,
+                                        scoutedPlayerKeys = scoutedPlayerKeys,
+                                        onDuelFinished = { modeId, oppUid, oppName, oppInitials, won, draw, xpEarned, matchKey ->
+                                            if (won) {
+                                                confettiTrigger += 1
+                                            }
+                                            val (boostedXp, captainBonus) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, modeId, xpEarned)
+                                            scope.launch {
+                                                val coins = UserStatsRepository.onlineMatchCoins(won = won, draw = draw)
+                                                val outcome = statsRepository.recordGameResult(
+                                                    modeId = modeId,
+                                                    correctAnswers = if (won) 1 else 0,
+                                                    totalQuestions = 1,
+                                                    xpEarned = boostedXp,
+                                                    uid = roomUid,
+                                                    coinRewardOverride = coins
+                                                )
+                                                val capTag = if (captainBonus > 0) " (+$captainBonus Cap)" else ""
+                                                Toast.makeText(
+                                                    applicationContext,
+                                                    "+${outcome.xpAwarded} XP$capTag • +${outcome.coinsAwarded} StepCoins!",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                val outcomeH2H = when {
+                                                    won -> H2HOutcome.WIN
+                                                    draw -> H2HOutcome.DRAW
+                                                    else -> H2HOutcome.LOSS
+                                                }
+                                                h2hRepository.recordH2HMatch(
+                                                    myUid = roomUid,
+                                                    opponentUid = oppUid,
+                                                    opponentName = oppName,
+                                                    opponentInitials = oppInitials,
+                                                    modeId = modeId,
+                                                    outcome = outcomeH2H,
+                                                    matchKey = matchKey
+                                                )
+                                            }
+                                        },
+                                        onLeaveRoom = { showRoomExitDialog = true }
+                                    )
+                                }
+                                else -> {
+                                    TikiTakaScreen(
+                                        roomCode = roomCode,
+                                        currentUid = roomUid,
+                                        onlineRepository = onlineRepository,
+                                        scoutedPlayerKeys = scoutedPlayerKeys,
+                                        onMatchXpEarned = { won, draw, xpEarned ->
+                                            val (boostedXp, captainBonus) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, "tiki_taka", xpEarned)
+                                            scope.launch {
+                                                val coins = UserStatsRepository.onlineMatchCoins(won = won, draw = draw)
+                                                val outcome = statsRepository.recordGameResult(
+                                                    modeId = "tiki_taka",
+                                                    correctAnswers = if (won) 1 else 0,
+                                                    totalQuestions = 1,
+                                                    xpEarned = boostedXp,
+                                                    uid = roomUid,
+                                                    coinRewardOverride = coins
+                                                )
+                                                val capTag = if (captainBonus > 0) " (+$captainBonus Captain XP)" else ""
+                                                Toast.makeText(
+                                                    applicationContext,
+                                                    "+${outcome.xpAwarded} XP$capTag • +${outcome.coinsAwarded} StepCoins!",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        },
+                                        onH2HResult = { oppUid, oppName, oppInitials, won, draw, matchKey ->
+                                            scope.launch {
+                                                val outcome = when {
+                                                    won -> H2HOutcome.WIN
+                                                    draw -> H2HOutcome.DRAW
+                                                    else -> H2HOutcome.LOSS
+                                                }
+                                                h2hRepository.recordH2HMatch(
+                                                    myUid = roomUid,
+                                                    opponentUid = oppUid,
+                                                    opponentName = oppName,
+                                                    opponentInitials = oppInitials,
+                                                    modeId = "tiki_taka",
+                                                    outcome = outcome,
+                                                    matchKey = matchKey
+                                                )
+                                            }
+                                        },
+                                        onLeaveRoom = { showRoomExitDialog = true }
+                                    )
+                                }
+                            }
+                        }
+                        AppDestination.RoadToFinal -> {
+                            RoadToFinalScreen(
+                                userStats = userStats,
+                                roadState = roadToFinalState,
+                                onBeginStageAttempt = { stageIndex ->
+                                    roadToFinalRepository.beginStageAttempt(stageIndex)
+                                },
+                                onStageFinished = { stageIndex, correct, total, earnedTrophies ->
+                                    val outcome = roadToFinalRepository.recordStageResult(
+                                        stageIndex = stageIndex,
+                                        correctAnswers = correct,
+                                        earnedTrophies = earnedTrophies
+                                    )
+                                    if (outcome.newlyWonCup || outcome.qualifiedStage) {
+                                        confettiTrigger += 1
+                                    }
+                                    val rtfBaseCrowns = if (outcome.qualifiedStage) (35 + stageIndex * 10).coerceIn(25, 75) else 25
+                                    awardStepHubCrowns(
+                                        baseReward = rtfBaseCrowns,
+                                        wrongAnswers = (total - correct).coerceAtLeast(0),
+                                        wonMatch = outcome.qualifiedStage
+                                    )
+                                    stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.ROAD_TO_FINAL_STAGE, 1)
+                                    scope.launch {
+                                        val gameOutcome = statsRepository.recordGameResult(
+                                            modeId = "road_to_final",
+                                            correctAnswers = correct,
+                                            totalQuestions = total,
+                                            xpEarned = outcome.stageXpAwarded,
+                                            uid = currentUid
+                                        )
+                                        Toast.makeText(
+                                            applicationContext,
+                                            "+${gameOutcome.xpAwarded} XP • +${gameOutcome.coinsAwarded} StepCoins!",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                onManualRefreshBracket = {
+                                    roadToFinalRepository.useManualRefresh()
+                                },
+                                onStartNewSeasonDraw = {
+                                    roadToFinalRepository.startNewSeasonDraw()
+                                },
+                                onBackClick = { isInRoadToFinal = false }
+                            )
+                        }
+                        AppDestination.ClubBuilder -> {
+                            ClubBuilderScreen(
+                                userStats = userStats,
+                                clubState = clubState,
+                                unlockedCupTrophies = roadToFinalState.unlockedCupTrophies,
+                                onUpgradeStadium = { costCoins ->
+                                    val spent = statsRepository.spendCoins(costCoins, uid = currentUid)
+                                    if (!spent) {
+                                        Result.failure(
+                                            IllegalStateException("Not enough StepCoins! Play matches to earn more.")
+                                        )
+                                    } else {
+                                        val upgraded = clubBuilderRepository.applyStadiumUpgrade()
+                                        if (upgraded == StadiumTier.ICONIC_ARENA) {
+                                            roadToFinalRepository.unlockMilestoneTrophy(
+                                                CupTrophy(
+                                                    id = "club_arena_90k",
+                                                    seasonNumber = roadToFinalState.seasonNumber,
+                                                    cupName = "ARCHITECT'S CROWN",
+                                                    finalVenue = clubBuilderRepository.state.value.stadiumName,
+                                                    earnedAtMs = System.currentTimeMillis()
+                                                )
+                                            )
+                                            confettiTrigger += 1
+                                        }
+                                        Result.success(upgraded)
+                                    }
+                                },
+                                onSelectShape = { shape, cost ->
+                                    val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
+                                    if (ok) clubBuilderRepository.unlockAndEquipShape(shape)
+                                    ok
+                                },
+                                onSelectPattern = { pattern, cost ->
+                                    val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
+                                    if (ok) clubBuilderRepository.unlockAndEquipPattern(pattern)
+                                    ok
+                                },
+                                onSelectEmblem = { emblem, cost ->
+                                    val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
+                                    if (ok) clubBuilderRepository.unlockAndEquipEmblem(emblem)
+                                    ok
+                                },
+                                onSelectPalette = { palette, cost ->
+                                    val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
+                                    if (ok) clubBuilderRepository.unlockAndEquipPalette(palette)
+                                    ok
+                                },
+                                onSelectKit = { kit, cost ->
+                                    val ok = cost == 0 || statsRepository.spendCoins(cost, uid = currentUid)
+                                    if (ok) clubBuilderRepository.unlockAndEquipKit(kit)
+                                    ok
+                                },
+                                onUpdateIdentity = { clubName, clubTag, stadiumName, kitNumber ->
+                                    clubBuilderRepository.updateIdentity(
+                                        clubName = clubName,
+                                        clubTag = clubTag,
+                                        stadiumName = stadiumName,
+                                        kitNumber = kitNumber
+                                    )
+                                },
+                                onClaimMatchdayIncome = {
+                                    val earned = clubBuilderRepository.markMatchdayIncomeClaimed()
+                                    if (earned > 0) {
+                                        statsRepository.awardCoins(earned, uid = currentUid)
+                                    }
+                                    earned
+                                },
+                                onBackClick = { isInClubBuilder = false }
+                            )
+                        }
+                        AppDestination.StepHubLeaderboard -> {
+                            val mergedBoard = remember(stepHubLeaderboard, stepCrownsState, userStats, currentUid) {
+                                val others = stepHubLeaderboard.filterNot { it.isCurrentUser }
+                                val existingMe = stepHubLeaderboard.firstOrNull { it.isCurrentUser }
+                                val effectiveCrowns = maxOf(stepCrownsState.crowns, userStats.trophies, existingMe?.crowns ?: 0)
+                                val effectiveLocked = stepCrownsState.legendaryLocked ||
+                                    (existingMe?.legendaryLocked == true) ||
+                                    effectiveCrowns >= com.stepan.stepball.model.StepCrownDivision.LEGENDARY.minCrowns
+                                val syncedMe = StepCrownLeaderboardEntry(
+                                    uid = currentUid ?: existingMe?.uid ?: "__local__",
+                                    displayName = resolvedPlayerName(),
+                                    username = userStats.profile.username.ifBlank { existingMe?.username.orEmpty() },
+                                    initials = resolvedPlayerInitials(),
+                                    crowns = effectiveCrowns,
+                                    legendaryLocked = effectiveLocked,
+                                    winStreak = maxOf(stepCrownsState.winStreak, existingMe?.winStreak ?: 0),
+                                    gamesPlayed = maxOf(stepCrownsState.gamesPlayed, existingMe?.gamesPlayed ?: 0),
+                                    profilePhotoData = userStats.profile.profilePhotoPath ?: existingMe?.profilePhotoData,
+                                    isCurrentUser = true
+                                )
+                                (others + syncedMe).sortedWith(
+                                    compareByDescending<StepCrownLeaderboardEntry> { it.crowns }
+                                        .thenByDescending { it.legendaryLocked }
+                                        .thenByDescending { it.winStreak }
+                                        .thenBy { it.displayName }
+                                )
+                            }
+                            val syncedState = remember(stepCrownsState, mergedBoard) {
+                                val myEntry = mergedBoard.firstOrNull { it.isCurrentUser }
+                                if (myEntry != null && myEntry.crowns != stepCrownsState.crowns) {
+                                    stepCrownsState.copy(
+                                        crowns = myEntry.crowns,
+                                        legendaryLocked = stepCrownsState.legendaryLocked || myEntry.legendaryLocked
+                                    )
+                                } else {
+                                    stepCrownsState
+                                }
+                            }
+                            StepHubLeaderboardScreen(
+                                crownsState = syncedState,
+                                leaderboardEntries = mergedBoard,
+                                friendUids = friends.map { it.id }.toSet(),
+                                onBackClick = { isViewingStepHubLeaderboard = false }
+                            )
+                        }
+                        is AppDestination.StepCardGame -> {
+                            when (destination.modeId) {
+                                "step_packs" -> StepPacksScreen(
+                                    userStats = userStats,
+                                    catalog = stepCardCatalog,
+                                    collectionState = stepCardState,
+                                    dailyState = stepHubDailyState,
+                                    onOpenPack = { tier ->
+                                        val spent = statsRepository.spendCoins(tier.costCoins, uid = currentUid)
+                                        if (!spent) {
+                                            Result.failure(IllegalStateException("Need ${tier.costCoins} StepCoins to open ${tier.title}!"))
+                                        } else {
+                                            stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.OPEN_PACK, 1)
+                                            Result.success(stepCardRepository.applyPackOpen(tier))
+                                        }
+                                    },
+                                    onClaimFreeDailyPack = {
+                                        if (!stepHubDailyRepository.markFreeDailyPackClaimed()) {
+                                            Result.failure(IllegalStateException("Free Daily Pack already claimed today!"))
+                                        } else {
+                                            Result.success(stepCardRepository.applyPackOpen(StepPackTier.ACADEMY))
+                                        }
+                                    },
+                                    onSubmitDailySbc = { sbc ->
+                                        val eval = StepHubDailyGenerator.evaluateSbc(
+                                            sbc = sbc,
+                                            collectionState = stepCardState,
+                                            catalog = stepCardCatalog,
+                                            completedToday = stepHubDailyState.dailySbcCompleted
+                                        )
+                                        if (!eval.canSubmit) {
+                                            Result.failure(IllegalStateException("Meet both duplicate & binder conditions first!"))
+                                        } else {
+                                            val result = stepCardRepository.consumeDuplicatesAndOpenPack(
+                                                requiredDupes = sbc.requiredDuplicates,
+                                                rewardTier = sbc.rewardTier
+                                            )
+                                            if (result == null) {
+                                                Result.failure(IllegalStateException("Not enough duplicate cards to trade!"))
+                                            } else {
+                                                stepHubDailyRepository.markDailySbcCompleted()
+                                                stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.OPEN_PACK, 1)
+                                                Result.success(result)
+                                            }
+                                        }
+                                    },
+                                    onQuickSellAllDuplicates = {
+                                        val earned = stepCardRepository.quickSellAllDuplicates()
+                                        if (earned > 0) statsRepository.awardCoins(earned, uid = currentUid)
+                                        earned
+                                    },
+                                    onQuickSellSingleDuplicate = { cardId ->
+                                        val earned = stepCardRepository.quickSellSingleDuplicate(cardId)
+                                        if (earned > 0) statsRepository.awardCoins(earned, uid = currentUid)
+                                        earned
+                                    },
+                                    onSetCaptainCard = { cardId -> stepCardRepository.setCaptainCard(cardId) },
+                                    onTogglePinnedCard = { cardId -> stepCardRepository.togglePinnedCard(cardId) },
+                                    onBackClick = { activeStepCardMode = null }
+                                )
+                                "step_clash" -> StepCardClashScreen(
+                                    catalog = stepCardCatalog,
+                                    collectionState = stepCardState,
+                                    onMatchFinished = { won, myScore, aiScore, xpEarned, coinsEarned ->
+                                        stepCardRepository.recordClashResult(won)
+                                        if (won) {
+                                            confettiTrigger += 1
+                                            stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.CLASH_WIN, 1)
+                                        }
+                                        val clashBase = when {
+                                            won -> 70
+                                            myScore == aiScore -> 40
+                                            else -> 25
+                                        }
+                                        awardStepHubCrowns(
+                                            baseReward = clashBase,
+                                            wrongAnswers = aiScore,
+                                            wonMatch = won
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_clash",
+                                                correctAnswers = myScore,
+                                                totalQuestions = 5,
+                                                xpEarned = xpEarned,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = { activeStepCardMode = null }
+                                )
+                                "step_draft" -> StepDraftXiScreen(
+                                    catalog = stepCardCatalog,
+                                    bestDraftScore = stepCardState.draftBestScore,
+                                    onDraftMatchFinished = { draftScore, won, draw, goalsConceded, xpEarned, coinsEarned ->
+                                        stepCardRepository.recordDraftResult(draftScore, won)
+                                        stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.DRAFT_XI, 1)
+                                        if (won) confettiTrigger += 1
+                                        val draftBase = when {
+                                            won -> 75
+                                            draw -> 45
+                                            else -> 25
+                                        }
+                                        awardStepHubCrowns(
+                                            baseReward = draftBase,
+                                            wrongAnswers = goalsConceded,
+                                            wonMatch = won
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_draft",
+                                                correctAnswers = if (won) 1 else 0,
+                                                totalQuestions = 1,
+                                                xpEarned = xpEarned,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = { activeStepCardMode = null }
+                                )
+                                "step_higher_lower" -> StepHigherLowerScreen(
+                                    catalog = stepCardCatalog,
+                                    bestStreak = stepCardState.higherLowerBestStreak,
+                                    onRunFinished = { streak, xpEarned, coinsEarned ->
+                                        stepCardRepository.recordHigherLowerStreak(streak)
+                                        stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.HIGHER_LOWER_STREAK, streak)
+                                        awardStepHubCrowns(
+                                            baseReward = (25 + streak * 5).coerceIn(25, 75),
+                                            wrongAnswers = 1,
+                                            wonMatch = streak >= 3
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_higher_lower",
+                                                correctAnswers = streak,
+                                                totalQuestions = streak + 1,
+                                                xpEarned = xpEarned,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = { activeStepCardMode = null }
+                                )
+                                "step_mystery" -> StepMysteryCardScreen(
+                                    catalog = stepCardCatalog,
+                                    bestScore = stepCardState.mysteryBestScore,
+                                    onQuizFinished = { score, correct, xpEarned, coinsEarned ->
+                                        stepCardRepository.recordMysteryScore(score)
+                                        stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.MYSTERY_SOLVE, correct)
+                                        if (correct >= 4) confettiTrigger += 1
+                                        val (boostedXp, _) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, "step_mystery", xpEarned)
+                                        awardStepHubCrowns(
+                                            baseReward = (25 + correct * 10).coerceIn(25, 75),
+                                            wrongAnswers = (5 - correct).coerceAtLeast(0),
+                                            wonMatch = correct >= 3
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_mystery",
+                                                correctAnswers = correct,
+                                                totalQuestions = 5,
+                                                xpEarned = boostedXp,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = { activeStepCardMode = null }
+                                )
+                                "step_daily_match" -> StepMysteryCardScreen(
+                                    catalog = stepCardCatalog,
+                                    bestScore = stepCardState.mysteryBestScore,
+                                    dailySeedDate = stepHubDailyState.date,
+                                    onQuizFinished = { _, _, _, _ -> },
+                                    onDailyQuizFinished = { score, correct, pattern, xpEarned, coinsEarned ->
+                                        stepCardRepository.recordMysteryScore(score)
+                                        stepHubDailyRepository.recordDailyMatchResult(score, correct, pattern)
+                                        stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.MYSTERY_SOLVE, correct)
+                                        if (correct >= 3) confettiTrigger += 1
+                                        awardStepHubCrowns(
+                                            baseReward = (30 + correct * 9).coerceIn(25, 75),
+                                            wrongAnswers = (5 - correct).coerceAtLeast(0),
+                                            wonMatch = correct >= 3
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_mystery",
+                                                correctAnswers = correct,
+                                                totalQuestions = 5,
+                                                xpEarned = xpEarned,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = { activeStepCardMode = null }
+                                )
+                                "step_shootout" -> StepShootoutScreen(
+                                    catalog = stepCardCatalog,
+                                    totalShootoutWins = stepCardState.shootoutWins,
+                                    onMatchFinished = { won, playerGoals, _, missedKicks, topBinsCount, xpEarned, coinsEarned ->
+                                        stepCardRepository.recordShootoutResult(won, topBinsCount)
+                                        if (won) confettiTrigger += 1
+                                        val (boostedXp, _) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, "step_shootout", xpEarned)
+                                        awardStepHubCrowns(
+                                            baseReward = if (won) (60 + topBinsCount * 3).coerceAtMost(75) else 25,
+                                            wrongAnswers = missedKicks,
+                                            wonMatch = won
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_shootout",
+                                                correctAnswers = playerGoals,
+                                                totalQuestions = (playerGoals + missedKicks).coerceAtLeast(1),
+                                                xpEarned = boostedXp,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = { activeStepCardMode = null }
+                                )
+                                else -> {
+                                    activeStepCardMode = null
+                                }
+                            }
+                        }
+                        AppDestination.ModeBreakdown -> {
+                            ModeBreakdownScreen(
+                                userStats = userStats,
+                                onBackClick = { isViewingModeBreakdown = false }
+                            )
+                        }
+                        AppDestination.EditProfile -> {
+                            EditProfileScreen(
+                                initialProfile = userStats.profile,
+                                currentLevel = userStats.currentLevel,
+                                onSave = { updated ->
+                                    scope.launch {
+                                        statsRepository.updateProfile(updated, uid = currentUid)
+                                        isEditingProfile = false
+                                    }
+                                },
+                                onCancel = { isEditingProfile = false }
+                            )
+                        }
+                        is AppDestination.FriendProfile -> {
+                            val targetFriend = destination.friend
+                            FriendProfileScreen(
+                                friend = targetFriend,
+                                friendsRepository = friendsRepository,
+                                h2hRecord = h2hRecords[targetFriend.id],
+                                stepCardCatalog = stepCardCatalog,
+                                onBackClick = { viewingFriendProfile = null },
+                                onChallengeFriend = { challenged ->
+                                    viewingFriendProfile = null
+                                    if (currentUid != null) {
+                                        scope.launch {
+                                            privateRoomRepository.createGenericPrivateRoom(
+                                                hostUid = currentUid,
+                                                hostName = resolvedPlayerName(),
+                                                hostInitials = resolvedPlayerInitials()
+                                            ).onSuccess { code ->
+                                                onlineRepository.sendGameInvite(
+                                                    fromUid = currentUid,
+                                                    fromName = resolvedPlayerName(),
+                                                    toUid = challenged.id,
+                                                    roomCode = code,
+                                                    modeId = "lobby",
+                                                    modeTitle = "Private Room"
+                                                )
+                                                activeOnlineRoom = OnlineRoomHeader(
+                                                    roomCode = code,
+                                                    modeId = "",
+                                                    status = PrivateRoomRepository.STATUS_SELECTING_GAME
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                        is AppDestination.OfflineQuiz -> {
+                            val mode = destination.mode
+                            key(destination.sessionId) {
                                 when (mode.id) {
                                     "logo" -> GuessTheLogoScreen(
                                         difficultyLabel = mode.difficultyLevel,
@@ -928,6 +1362,7 @@ class MainActivity : ComponentActivity() {
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
                                         isPracticeMode = userStats.isOfflineModeRewardClaimedToday("top_5"),
+                                        scoutedPlayerKeys = scoutedPlayerKeys,
                                         onFinish = { correct, total, xpEarned ->
                                             finishOfflineQuiz("top_5", correct, total, xpEarned)
                                         },
@@ -946,10 +1381,21 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                        } else {
-                            when (selectedTab) {
+                        }
+                        AppDestination.MainTabs -> {
+                            AnimatedContent(
+                                targetState = selectedTab,
+                                transitionSpec = {
+                                    (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                        scaleIn(initialScale = 0.985f, animationSpec = tween(220, easing = FastOutSlowInEasing))) togetherWith
+                                        fadeOut(tween(160, easing = FastOutSlowInEasing))
+                                },
+                                label = "main_tab_transition"
+                            ) { tab ->
+                            when (tab) {
                             0 -> HomeScreen(
                                 userStats = userStats,
+                                listState = homeListState,
                                 onOnlineClick = { navigateToTab(1) },
                                 onStepHubClick = { openStepHubWithAnimation() },
                                 onFriendsClick = { navigateToTab(3) },
@@ -961,6 +1407,7 @@ class MainActivity : ComponentActivity() {
                             )
                             1 -> OnlinePlayScreen(
                                 isSignedIn = currentUid != null,
+                                listState = onlineListState,
                                 friends = friends,
                                 incomingInvites = activeIncomingInvites,
                                 nowMs = inviteNowMs,
@@ -1161,27 +1608,173 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             )
-                            2 -> StepHubScreen(
-                                userStats = userStats,
-                                roadState = roadToFinalState,
-                                clubState = clubState,
-                                onHomeClick = { navigateToTab(0) },
-                                onOnlineClick = { navigateToTab(1) },
-                                onFriendsClick = { navigateToTab(3) },
-                                onAccountClick = { navigateToTab(4) },
-                                onOpenRoadToFinal = {
-                                    if (!showRoadToFinalEntrance) {
-                                        showRoadToFinalEntrance = true
-                                    }
-                                },
-                                onOpenClubBuilder = {
-                                    if (!showClubBuilderEntrance) {
-                                        showClubBuilderEntrance = true
+                            2 -> {
+                                val unifiedCrowns = maxOf(stepCrownsState.crowns, userStats.trophies)
+                                val syncedStepHubCrowns = remember(stepCrownsState, unifiedCrowns) {
+                                    if (unifiedCrowns != stepCrownsState.crowns) {
+                                        stepCrownsState.copy(
+                                            crowns = unifiedCrowns,
+                                            legendaryLocked = stepCrownsState.legendaryLocked ||
+                                                unifiedCrowns >= com.stepan.stepball.model.StepCrownDivision.LEGENDARY.minCrowns
+                                        )
+                                    } else {
+                                        stepCrownsState
                                     }
                                 }
-                            )
+                                val myStepHubRank = remember(stepHubLeaderboard, syncedStepHubCrowns) {
+                                    val others = stepHubLeaderboard.filterNot { it.isCurrentUser }
+                                    val higherCount = others.count { it.crowns > syncedStepHubCrowns.crowns }
+                                    if (stepHubLeaderboard.isNotEmpty() || syncedStepHubCrowns.crowns > 0) {
+                                        higherCount + 1
+                                    } else {
+                                        null
+                                    }
+                                }
+                                val myDailyFriendsBoard = remember(dailyMatchLeaderboardAll, friends, stepHubDailyState, currentUid, userStats.profile) {
+                                    val friendIds = friends.map { it.id }.toSet()
+                                    val filtered = dailyMatchLeaderboardAll.filter { it.isCurrentUser || it.uid in friendIds }
+                                    val hasMe = filtered.any { it.isCurrentUser }
+                                    val merged = if (stepHubDailyState.dailyMatchCompleted && !hasMe) {
+                                        filtered + DailyMatchLeaderboardEntry(
+                                            uid = currentUid ?: "local",
+                                            displayName = resolvedPlayerName(),
+                                            initials = resolvedPlayerInitials(),
+                                            profilePhotoData = userStats.profile.profilePhotoPath,
+                                            score = stepHubDailyState.dailyMatchScore,
+                                            correctCount = stepHubDailyState.dailyMatchCorrect,
+                                            pattern = stepHubDailyState.dailyMatchPattern,
+                                            isCurrentUser = true
+                                        )
+                                    } else {
+                                        filtered
+                                    }
+                                    merged.sortedWith(
+                                        compareByDescending<DailyMatchLeaderboardEntry> { it.score }
+                                            .thenByDescending { it.correctCount }
+                                            .thenBy { it.displayName }
+                                    )
+                                }
+                                StepHubScreen(
+                                    userStats = userStats.copy(trophies = unifiedCrowns),
+                                    listState = stepHubListState,
+                                    roadState = roadToFinalState,
+                                    clubState = clubState,
+                                    stepCardState = stepCardState,
+                                    stepCardCatalog = stepCardCatalog,
+                                    stepCardCatalogSize = stepCardCatalog.size,
+                                    crownsState = syncedStepHubCrowns,
+                                    stepHubRank = myStepHubRank,
+                                    dailyState = stepHubDailyState,
+                                    dailyMatchFriendsBoard = myDailyFriendsBoard,
+                                    onHomeClick = { navigateToTab(0) },
+                                    onOnlineClick = { navigateToTab(1) },
+                                    onFriendsClick = { navigateToTab(3) },
+                                    onAccountClick = { navigateToTab(4) },
+                                    onOpenStepHubLeaderboard = { isViewingStepHubLeaderboard = true },
+                                    onOpenRoadToFinal = {
+                                        if (!showRoadToFinalEntrance) {
+                                            showRoadToFinalEntrance = true
+                                        }
+                                    },
+                                    onOpenClubBuilder = {
+                                        if (!showClubBuilderEntrance) {
+                                            showClubBuilderEntrance = true
+                                        }
+                                    },
+                                    onOpenStepPacks = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_packs" },
+                                    onOpenStepClash = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_clash" },
+                                    onOpenStepDraft = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_draft" },
+                                    onOpenStepHigherLower = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_higher_lower" },
+                                    onOpenStepMystery = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_mystery" },
+                                    onOpenStepShootout = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_shootout" },
+                                    onOpenDailyMatch = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_daily_match" },
+                                    onClaimDailyObjective = { obj ->
+                                        if (stepHubDailyRepository.markObjectiveClaimed(obj.spec.type.id)) {
+                                            confettiTrigger += 1
+                                            when (val reward = obj.spec.reward) {
+                                                is DailyObjectiveReward.Coins -> {
+                                                    scope.launch { statsRepository.awardCoins(reward.amount, uid = currentUid) }
+                                                    Toast.makeText(applicationContext, "Objective claimed! +${reward.amount} StepCoins", Toast.LENGTH_SHORT).show()
+                                                }
+                                                is DailyObjectiveReward.Xp -> {
+                                                    scope.launch {
+                                                        statsRepository.recordGameResult(
+                                                            modeId = "daily_objective",
+                                                            correctAnswers = 1,
+                                                            totalQuestions = 1,
+                                                            xpEarned = reward.amount,
+                                                            uid = currentUid,
+                                                            coinRewardOverride = 0
+                                                        )
+                                                    }
+                                                    Toast.makeText(applicationContext, "Objective claimed! +${reward.amount} XP", Toast.LENGTH_SHORT).show()
+                                                }
+                                                is DailyObjectiveReward.Pack -> {
+                                                    pendingStepHubPackReveal = stepCardRepository.applyPackOpen(reward.tier)
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onClaimDailyBonusPack = {
+                                        if (stepHubDailyRepository.markDailyBonusPackClaimed()) {
+                                            confettiTrigger += 1
+                                            pendingStepHubPackReveal = stepCardRepository.applyPackOpen(StepPackTier.ELITE)
+                                        }
+                                    },
+                                    onPurchaseVaultOffer = { offer ->
+                                        val spent = statsRepository.spendCoins(offer.saleCostCoins, uid = currentUid)
+                                        if (!spent) {
+                                            Result.failure(IllegalStateException("Need ${offer.saleCostCoins} StepCoins!"))
+                                        } else {
+                                            when (offer.kind) {
+                                                VaultOfferKind.FEATURED_CARD -> {
+                                                    val card = offer.featuredCard
+                                                        ?: return@StepHubScreen Result.failure(IllegalStateException("Card unavailable"))
+                                                    stepCardRepository.grantSpecificCard(card)
+                                                    stepHubDailyRepository.markVaultSlotPurchased(offer.slotIndex)
+                                                    confettiTrigger += 1
+                                                    Result.success("${card.name} (${card.ovr} OVR) added to your Binder!")
+                                                }
+                                                VaultOfferKind.RARE_COSMETIC -> {
+                                                    when (val target = offer.cosmeticTarget) {
+                                                        is VaultCosmeticTarget.Kit -> {
+                                                            clubBuilderRepository.unlockAndEquipKit(target.kit)
+                                                            stepHubDailyRepository.markVaultSlotPurchased(offer.slotIndex)
+                                                        }
+                                                        is VaultCosmeticTarget.Palette -> {
+                                                            clubBuilderRepository.unlockAndEquipPalette(target.palette)
+                                                            stepHubDailyRepository.markVaultSlotPurchased(offer.slotIndex)
+                                                        }
+                                                        is VaultCosmeticTarget.Emblem -> {
+                                                            clubBuilderRepository.unlockAndEquipEmblem(target.emblem)
+                                                            stepHubDailyRepository.markVaultSlotPurchased(offer.slotIndex)
+                                                        }
+                                                        is VaultCosmeticTarget.TikiTakaMark -> {
+                                                            stepHubDailyRepository.markVaultSlotPurchased(
+                                                                slotIndex = offer.slotIndex,
+                                                                unlockedTikiTakaMarkId = target.mark.id
+                                                            )
+                                                        }
+                                                        null -> stepHubDailyRepository.markVaultSlotPurchased(offer.slotIndex)
+                                                    }
+                                                    confettiTrigger += 1
+                                                    Result.success("Unlocked ${offer.title}!")
+                                                }
+                                                VaultOfferKind.DISCOUNTED_PACK -> {
+                                                    val tier = offer.packTier ?: StepPackTier.ELITE
+                                                    stepHubDailyRepository.markVaultSlotPurchased(offer.slotIndex)
+                                                    stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.OPEN_PACK, 1)
+                                                    pendingStepHubPackReveal = stepCardRepository.applyPackOpen(tier)
+                                                    Result.success("Opened Vault ${tier.title}!")
+                                                }
+                                            }
+                                        }
+                                    }
+                                )
+                            }
                             3 -> FriendsScreen(
                                 userStats = userStats,
+                                listState = friendsListState,
                                 friends = friends,
                                 globalPlayers = globalPlayers,
                                 friendRequests = friendRequests,
@@ -1261,6 +1854,10 @@ class MainActivity : ComponentActivity() {
                             )
                             4 -> ProfileScreen(
                                 userStats = userStats,
+                                clubState = clubState,
+                                stepCardState = stepCardState,
+                                stepCardCatalog = stepCardCatalog,
+                                listState = profileListState,
                                 unlockedCupTrophies = roadToFinalState.unlockedCupTrophies,
                                 streakReminderSettings = streakReminderSettings,
                                 onToggleStreakReminder = { enabled ->
@@ -1280,9 +1877,18 @@ class MainActivity : ComponentActivity() {
                                 onStepHubClick = { openStepHubWithAnimation() },
                                 onFriendsClick = { navigateToTab(3) },
                                 onEditProfileClick = { isEditingProfile = true },
-                                onModeBreakdownClick = { isViewingModeBreakdown = true }
+                                onModeBreakdownClick = { isViewingModeBreakdown = true },
+                                onClubCardClick = {
+                                    if (!showClubBuilderEntrance) {
+                                        showClubBuilderEntrance = true
+                                    }
+                                },
+                                onSetCaptainCard = { cardId -> stepCardRepository.setCaptainCard(cardId) },
+                                onTogglePinnedCard = { cardId -> stepCardRepository.togglePinnedCard(cardId) }
                             )
                             }
+                            }
+                        }
                         }
                     }
                 }
@@ -1308,6 +1914,22 @@ class MainActivity : ComponentActivity() {
                             clubState = clubState,
                             onRevealClub = { isInClubBuilder = true },
                             onFinished = { showClubBuilderEntrance = false }
+                        )
+                    }
+
+                    pendingStepCardEntranceMode?.let { launchingMode ->
+                        StepCardModeEntranceOverlay(
+                            modeId = launchingMode,
+                            onRevealMode = { activeStepCardMode = launchingMode },
+                            onFinished = { pendingStepCardEntranceMode = null }
+                        )
+                    }
+
+                    pendingStepHubPackReveal?.let { revealResult ->
+                        PackRevealDialog(
+                            result = revealResult,
+                            onHighRarityRevealed = { confettiTrigger += 1 },
+                            onDismiss = { pendingStepHubPackReveal = null }
                         )
                     }
 

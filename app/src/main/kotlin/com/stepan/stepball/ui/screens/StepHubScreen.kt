@@ -3,8 +3,12 @@ package com.stepan.stepball.ui.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -28,15 +32,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -74,11 +83,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepan.stepball.data.RoadToFinalState
+import com.stepan.stepball.model.DailyMatchLeaderboardEntry
+import com.stepan.stepball.model.DailyObjectiveProgressView
+import com.stepan.stepball.model.DailyVaultOffer
 import com.stepan.stepball.model.MyClubState
+import com.stepan.stepball.model.StepCard
+import com.stepan.stepball.model.StepCardCollectionState
+import com.stepan.stepball.model.StepCrownSeasonClock
+import com.stepan.stepball.model.StepCrownsState
+import com.stepan.stepball.model.StepHubDailyGenerator
+import com.stepan.stepball.model.StepHubDailyState
 import com.stepan.stepball.model.UserStats
 import com.stepan.stepball.ui.components.BottomBar
 import com.stepan.stepball.ui.components.CustomClubCrestCanvas
 import com.stepan.stepball.ui.components.CustomClubJerseyCanvas
+import com.stepan.stepball.ui.components.DailyRotatingVaultDialog
+import com.stepan.stepball.ui.components.StepHubCompactDailyDock
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.DisplayLgMobile
 import com.stepan.stepball.ui.theme.FullRoundedShape
@@ -125,7 +145,8 @@ data class StepHubGameMode(
         Color(0xFF8C0B23),
         Color(0xFF005C28),
         Color(0xFF7A510A)
-    )
+    ),
+    val accentTint: Color = Color(0xFFF4CA64)
 )
 
 private data class VipTierInfo(
@@ -160,7 +181,7 @@ private val trophyVaultPerks = listOf(
         costTrophies = 150
     ),
     TrophyVaultPerk(
-        title = "Golden VIP Profile Crest",
+        title = "Golden Profile Crest",
         subtitle = "Exclusive metallic gold badge on leaderboards",
         costTrophies = 500
     )
@@ -170,7 +191,7 @@ val stepHubGameModes: List<StepHubGameMode> = listOf(
     StepHubGameMode(
         id = "road_to_final",
         seasonLabel = "SEASON 1 • CHAMPIONS CUP",
-        arenaBadge = "VIP Arena",
+        arenaBadge = "StepHub Arena",
         title = "Road to the Final",
         stageSubtitle = "Stage 0 / 5 • Knockout Cup",
         progressFraction = 0.08f,
@@ -179,21 +200,112 @@ val stepHubGameModes: List<StepHubGameMode> = listOf(
         prizeValue = "+500 XP Trophy"
     ),
     StepHubGameMode(
-        id = "club_builder",
-        seasonLabel = "VIP BUILDER • MY CLUB",
-        arenaBadge = "Premium",
-        title = "Build Your Own Club",
-        stageSubtitle = "Tier 1 / 5 • Sunday-League Pitch",
-        progressFraction = 0.20f,
-        ctaLabel = "Enter Club",
-        prizeLabel = "Max Arena",
-        prizeValue = "90,000 Seats",
+        id = "step_shootout",
+        seasonLabel = "FLOODLIT PENALTIES • 12 TARGETS",
+        arenaBadge = "5 Rounds + SD",
+        title = "StepShootout",
+        stageSubtitle = "Pick from 12 difficulty spots & beat the 5s clock vs AI keeper",
+        progressFraction = 0.14f,
+        ctaLabel = "Take Penalties",
+        prizeLabel = "Top Bins",
+        prizeValue = "12 Targets",
         gradientColors = listOf(
-            Color(0xFF0B3D24),
-            Color(0xFF0F4C5C),
-            Color(0xFF1B2A59),
-            Color(0xFF7A510A)
-        )
+            Color(0xFF0B0718),
+            Color(0xFF881337),
+            Color(0xFFE11D48),
+            Color(0xFFD97706)
+        ),
+        accentTint = Color(0xFFFFD166)
+    ),
+    StepHubGameMode(
+        id = "step_packs",
+        seasonLabel = "STEPCARDS • PACKS & BINDER",
+        arenaBadge = "Collect",
+        title = "StepPacks & Binder",
+        stageSubtitle = "Open StepPacks with coins & build your collection",
+        progressFraction = 0.12f,
+        ctaLabel = "Open Packs",
+        prizeLabel = "Top Rarity",
+        prizeValue = "StepLegend",
+        gradientColors = listOf(
+            Color(0xFF3B0764),
+            Color(0xFF7E22CE),
+            Color(0xFFBE185D),
+            Color(0xFFC68A1E)
+        ),
+        accentTint = Color(0xFFF5D0FE)
+    ),
+    StepHubGameMode(
+        id = "step_clash",
+        seasonLabel = "STEPCARDS • 5-ROUND STAT DUEL",
+        arenaBadge = "Card Battle",
+        title = "StepCard Clash",
+        stageSubtitle = "Challenge ATK, CRE, TEC, DEF, PHY or IMP vs AI",
+        progressFraction = 0.15f,
+        ctaLabel = "Start Clash",
+        prizeLabel = "Win Reward",
+        prizeValue = "+65 Coins",
+        gradientColors = listOf(
+            Color(0xFF0A1C47),
+            Color(0xFF1D4ED8),
+            Color(0xFF0284C7),
+            Color(0xFF06B6D4)
+        ),
+        accentTint = Color(0xFFBAE6FD)
+    ),
+    StepHubGameMode(
+        id = "step_draft",
+        seasonLabel = "STEPCARDS • SQUAD BUILDER",
+        arenaBadge = "Chemistry",
+        title = "StepDraft XI",
+        stageSubtitle = "Draft 11 StepCards, link chemistry & sim the match",
+        progressFraction = 0.15f,
+        ctaLabel = "Draft XI",
+        prizeLabel = "Win Reward",
+        prizeValue = "+75 Coins",
+        gradientColors = listOf(
+            Color(0xFF052E16),
+            Color(0xFF047857),
+            Color(0xFF0D9488),
+            Color(0xFFD97706)
+        ),
+        accentTint = Color(0xFFA7F3D0)
+    ),
+    StepHubGameMode(
+        id = "step_higher_lower",
+        seasonLabel = "STEPCARDS • ENDLESS ARCADE",
+        arenaBadge = "Streak Mode",
+        title = "Higher or Lower",
+        stageSubtitle = "Guess if the next StepCard stat is higher or lower",
+        progressFraction = 0.15f,
+        ctaLabel = "Start Streak",
+        prizeLabel = "Per Correct",
+        prizeValue = "+10 Coins",
+        gradientColors = listOf(
+            Color(0xFF7C2D12),
+            Color(0xFFEA580C),
+            Color(0xFFF97316),
+            Color(0xFFF59E0B)
+        ),
+        accentTint = Color(0xFFFDE68A)
+    ),
+    StepHubGameMode(
+        id = "step_mystery",
+        seasonLabel = "STEPCARDS • TRIVIA TWIST",
+        arenaBadge = "5 Cards",
+        title = "Mystery StepCard",
+        stageSubtitle = "Identify the hidden footballer from their stat bars",
+        progressFraction = 0.15f,
+        ctaLabel = "Solve Cards",
+        prizeLabel = "Perfect Run",
+        prizeValue = "+105 Coins",
+        gradientColors = listOf(
+            Color(0xFF1E1B4B),
+            Color(0xFF312E81),
+            Color(0xFF0F766E),
+            Color(0xFFC68A1E)
+        ),
+        accentTint = Color(0xFF99F6E4)
     )
 )
 
@@ -202,13 +314,34 @@ fun StepHubScreen(
     userStats: UserStats,
     roadState: RoadToFinalState = RoadToFinalState(),
     clubState: MyClubState = MyClubState(),
+    stepCardState: StepCardCollectionState = StepCardCollectionState(),
+    stepCardCatalog: List<StepCard> = emptyList(),
+    stepCardCatalogSize: Int = stepCardCatalog.size.coerceAtLeast(50),
+    crownsState: StepCrownsState = StepCrownsState(),
+    stepHubRank: Int? = null,
+    dailyState: StepHubDailyState = StepHubDailyState(),
+    dailyMatchFriendsBoard: List<DailyMatchLeaderboardEntry> = emptyList(),
     onHomeClick: () -> Unit,
     onOnlineClick: () -> Unit,
     onFriendsClick: () -> Unit,
     onAccountClick: () -> Unit,
+    onOpenStepHubLeaderboard: () -> Unit = {},
     onOpenRoadToFinal: () -> Unit = {},
     onOpenClubBuilder: () -> Unit = {},
+    onOpenStepPacks: () -> Unit = {},
+    onOpenStepClash: () -> Unit = {},
+    onOpenStepDraft: () -> Unit = {},
+    onOpenStepHigherLower: () -> Unit = {},
+    onOpenStepMystery: () -> Unit = {},
+    onOpenStepShootout: () -> Unit = {},
+    onOpenDailyMatch: () -> Unit = {},
+    onClaimDailyObjective: (DailyObjectiveProgressView) -> Unit = {},
+    onClaimDailyBonusPack: () -> Unit = {},
+    onPurchaseVaultOffer: suspend (DailyVaultOffer) -> Result<String> = {
+        Result.failure(IllegalStateException("Vault unavailable"))
+    },
     onPlayStepHubMode: (StepHubGameMode) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     var previewingMode by remember { mutableStateOf<StepHubGameMode?>(null) }
@@ -221,7 +354,26 @@ fun StepHubScreen(
         NumberFormat.getNumberInstance(Locale.US).format(userStats.coins)
     }
     val tierInfo = remember(userStats.trophies) { resolveVipTier(userStats.trophies) }
-    val liveModes = remember(roadState, clubState, formattedCoins) {
+    val vaultOffers = remember(
+        dailyState.date,
+        dailyState.purchasedVaultSlots,
+        dailyState.unlockedTikiTakaMarks,
+        stepCardCatalog,
+        stepCardState.ownedCardCounts,
+        clubState.unlockedKits,
+        clubState.unlockedPalettes,
+        clubState.unlockedEmblems
+    ) {
+        StepHubDailyGenerator.generateDailyVaultOffers(
+            dateStr = dailyState.date,
+            catalog = stepCardCatalog,
+            collectionState = stepCardState,
+            clubState = clubState,
+            unlockedTikiTakaMarks = dailyState.unlockedTikiTakaMarks,
+            purchasedSlotsToday = dailyState.purchasedVaultSlots
+        )
+    }
+    val liveModes = remember(roadState, stepCardState, stepCardCatalogSize, formattedCoins, dailyState.freeDailyPackClaimed) {
         stepHubGameModes.map { mode ->
             when (mode.id) {
                 "road_to_final" -> mode.copy(
@@ -231,22 +383,45 @@ fun StepHubScreen(
                     progressFraction = roadState.progressFraction.coerceAtLeast(0.06f),
                     ctaLabel = if (roadState.completedStageCount > 0) "Continue" else "Play Now"
                 )
-                "club_builder" -> {
-                    val seats = NumberFormat.getNumberInstance(Locale.US).format(clubState.stadiumTier.capacity)
-                    val baseColor = clubState.palette.primaryColor
-                    val midColor = lerp(baseColor, Color(0xFF141112), 0.28f)
+                "step_packs" -> {
+                    val safeTotal = stepCardCatalogSize.coerceAtLeast(1)
+                    val pct = (stepCardState.uniqueOwnedCount.toFloat() / safeTotal.toFloat()).coerceIn(0.08f, 1f)
                     mode.copy(
-                        seasonLabel = "${clubState.clubTag} • OVR ${clubState.prestigeRating}",
-                        arenaBadge = if (clubState.canClaimMatchdayIncome()) "Tickets Ready!" else "$formattedCoins Coins",
-                        title = clubState.clubName,
-                        stageSubtitle = "${clubState.stadiumName} • ${clubState.stadiumTier.title} • $seats seats",
-                        progressFraction = ((clubState.stadiumLevel + 1) / 5f).coerceIn(0.2f, 1f),
-                        ctaLabel = "Enter Club",
-                        prizeLabel = "Matchday Gate",
-                        prizeValue = "+${clubState.stadiumTier.matchdayIncomeCoins} Coins",
-                        gradientColors = listOf(baseColor, midColor, Color(0xFFC68A1E))
+                        seasonLabel = "${stepCardState.uniqueOwnedCount} / $safeTotal CARDS • ${stepCardState.packsOpened} PACKS",
+                        arenaBadge = when {
+                            !dailyState.freeDailyPackClaimed -> "Free Pack Ready!"
+                            stepCardState.totalDuplicateCount > 0 -> "${stepCardState.totalDuplicateCount} Dupes"
+                            else -> "$formattedCoins Coins"
+                        },
+                        stageSubtitle = "Claim Free Daily Pack, swap dupes (SBC) & build your Binder",
+                        progressFraction = pct
                     )
                 }
+                "step_clash" -> mode.copy(
+                    seasonLabel = "${stepCardState.clashWins} CLASH WINS • ${stepCardState.clashPlayed} PLAYED",
+                    stageSubtitle = "5-Round Stat Duel • Play Fair Draft or your own Binder",
+                    progressFraction = (stepCardState.clashWins / 10f).coerceIn(0.12f, 1f)
+                )
+                "step_draft" -> mode.copy(
+                    seasonLabel = "BEST DRAFT ${stepCardState.draftBestScore} • ${stepCardState.draftWins} WINS",
+                    stageSubtitle = "Pick a formation, build Club/Nation Chemistry & sim the match",
+                    progressFraction = (stepCardState.draftBestScore / 185f).coerceIn(0.12f, 1f)
+                )
+                "step_higher_lower" -> mode.copy(
+                    seasonLabel = "BEST STREAK ${stepCardState.higherLowerBestStreak} • ARCADE",
+                    stageSubtitle = "Compare OVR & 6 StepCard stats to build an unstoppable streak",
+                    progressFraction = (stepCardState.higherLowerBestStreak / 15f).coerceIn(0.12f, 1f)
+                )
+                "step_mystery" -> mode.copy(
+                    seasonLabel = "BEST SCORE ${stepCardState.mysteryBestScore} PTS • 5 CARDS",
+                    stageSubtitle = "Guess hidden footballers from OVR, Position & 6 stat bars",
+                    progressFraction = (stepCardState.mysteryBestScore / 250f).coerceIn(0.12f, 1f)
+                )
+                "step_shootout" -> mode.copy(
+                    seasonLabel = "${stepCardState.shootoutWins} SHOOTOUT WINS • ${stepCardState.shootoutTopBins} TOP BINS",
+                    stageSubtitle = "Aim at 12 difficulty spots • 5s rapid prompts • Sudden Death",
+                    progressFraction = (stepCardState.shootoutWins / 10f).coerceIn(0.14f, 1f)
+                )
                 else -> mode
             }
         }
@@ -260,6 +435,7 @@ fun StepHubScreen(
             containerColor = Color.Transparent
         ) { innerPadding ->
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
@@ -269,7 +445,7 @@ fun StepHubScreen(
                     top = AppSpacing.GutterSm,
                     bottom = 112.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterLg)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 1. Top VIP Header: Hexagonal Shield Crest + StepHub VIP + Trophy Points Pill
                 item {
@@ -361,16 +537,59 @@ fun StepHubScreen(
                     }
                 }
 
-                // 2. VIP Trophy Vault & Membership Pass Card (before the game mode cards)
+                // 2. Compact Trophy Pass & Daily Vault Strip (single slim bar to keep Exclusive Arena above the fold)
                 item {
-                    VipTrophyPassCard(
+                    CompactTrophyVaultStrip(
                         trophies = userStats.trophies,
                         tierInfo = tierInfo,
+                        hasVaultDeals = vaultOffers.any { !it.purchasedToday },
                         onOpenVault = { showVaultDialog = true }
                     )
                 }
 
-                // 3. Section Header for VIP Game Modes
+                // 2b. Side-by-side Bento Rectangles: StepHub Rank (left) & My Club (right)
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StepCrownsCompactTile(
+                            crownsState = crownsState,
+                            myRank = stepHubRank,
+                            onOpenLeaderboard = onOpenStepHubLeaderboard,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StepHubClubCompactTile(
+                            clubState = clubState,
+                            onCustomizeClub = onOpenClubBuilder,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // 2c. Compact 2-Column Daily Dock (Objectives | Match of the Day) with inline expand drawers
+                item {
+                    StepHubCompactDailyDock(
+                        dailyState = dailyState,
+                        friendsLeaderboard = dailyMatchFriendsBoard,
+                        onJumpToMode = { modeId ->
+                            when (modeId) {
+                                "road_to_final" -> onOpenRoadToFinal()
+                                "step_packs" -> onOpenStepPacks()
+                                "step_clash" -> onOpenStepClash()
+                                "step_draft" -> onOpenStepDraft()
+                                "step_higher_lower" -> onOpenStepHigherLower()
+                                "step_mystery" -> onOpenStepMystery()
+                                "step_shootout" -> onOpenStepShootout()
+                            }
+                        },
+                        onClaimObjective = onClaimDailyObjective,
+                        onClaimDailyBonusPack = onClaimDailyBonusPack,
+                        onPlayDailyMatch = onOpenDailyMatch
+                    )
+                }
+
+                // 3. Section Header for Exclusive Game Modes
                 item {
                     Row(
                         modifier = Modifier
@@ -401,7 +620,7 @@ fun StepHubScreen(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = "VIP Modes",
+                                    text = "Exclusive",
                                     style = MonoSmall,
                                     color = Secondary10
                                 )
@@ -410,16 +629,20 @@ fun StepHubScreen(
                     }
                 }
 
-                // 4. StepHub VIP Featured Game Modes
+                // 4. StepHub Featured Game Modes
                 items(liveModes, key = { it.id }) { mode ->
                     StepHubHeroModeCard(
                         mode = mode,
-                        clubPreviewState = if (mode.id == "club_builder") clubState else null,
                         onPlayClick = {
                             onPlayStepHubMode(mode)
                             when (mode.id) {
                                 "road_to_final" -> onOpenRoadToFinal()
-                                "club_builder" -> onOpenClubBuilder()
+                                "step_packs" -> onOpenStepPacks()
+                                "step_clash" -> onOpenStepClash()
+                                "step_draft" -> onOpenStepDraft()
+                                "step_higher_lower" -> onOpenStepHigherLower()
+                                "step_mystery" -> onOpenStepMystery()
+                                "step_shootout" -> onOpenStepShootout()
                                 else -> previewingMode = mode
                             }
                         }
@@ -440,8 +663,11 @@ fun StepHubScreen(
     }
 
     if (showVaultDialog) {
-        TrophyVaultDialog(
+        DailyRotatingVaultDialog(
+            coins = userStats.coins,
             trophies = userStats.trophies,
+            offers = vaultOffers,
+            onPurchaseOffer = onPurchaseVaultOffer,
             onDismiss = { showVaultDialog = false }
         )
     }
@@ -470,7 +696,7 @@ fun StepHubScreen(
             },
             text = {
                 Text(
-                    text = "Road to the Final is being prepared for StepHub VIP! Collect trophies and stay tuned for kickoff.",
+                    text = "Road to the Final is being prepared for StepHub! Collect trophies and stay tuned for kickoff.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = OnSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -574,6 +800,350 @@ private fun StepHubVipBackground(modifier: Modifier = Modifier) {
 }
 
 /**
+ * Slim single-row Trophy Pass & Daily Vault bar so Exclusive Arena stays visible on first look.
+ */
+@Composable
+private fun CompactTrophyVaultStrip(
+    trophies: Int,
+    tierInfo: VipTierInfo,
+    hasVaultDeals: Boolean,
+    onOpenVault: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val span = (tierInfo.nextTierTrophies - tierInfo.minTrophies).coerceAtLeast(1)
+    val rawProgress = if (tierInfo.nextTierName == "Max Tier") {
+        1f
+    } else {
+        ((trophies - tierInfo.minTrophies).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = rawProgress.coerceAtLeast(0.06f),
+        animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
+        label = "compact_tier_progress"
+    )
+    val barShape = RoundedCornerShape(16.dp)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(4.dp, barShape, ambientColor = Color(0xFFC68A1E).copy(alpha = 0.2f))
+            .clip(barShape)
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(Color.White, Color(0xFFFFFBF0), Color(0xFFFFF1D6))
+                )
+            )
+            .border(1.dp, Color(0xFFE6C27A), barShape)
+            .clickable(onClick = onOpenVault)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFFB57614), Color(0xFFF4CA64)))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.WorkspacePremium,
+                contentDescription = null,
+                tint = Color(0xFF2E1500),
+                modifier = Modifier.size(17.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${tierInfo.name} Pass",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = OnSurface,
+                    maxLines = 1
+                )
+                Text(
+                    text = if (tierInfo.nextTierName == "Max Tier") "MAX" else "$trophies / ${tierInfo.nextTierTrophies}",
+                    style = MonoSmall,
+                    color = Secondary10
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(FullRoundedShape)
+                    .background(Color(0xFFEDE0CC))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction = animatedProgress)
+                        .fillMaxHeight()
+                        .clip(FullRoundedShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(Color(0xFFB57614), Color(0xFFF4CA64), Color(0xFF10C96F))
+                            )
+                        )
+                )
+            }
+        }
+
+        Surface(
+            shape = FullRoundedShape,
+            color = Primary95,
+            border = BorderStroke(1.dp, Primary.copy(alpha = 0.28f))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CardGiftcard,
+                    contentDescription = null,
+                    tint = Primary,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = "Vault",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Primary10,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (hasVaultDeals) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(Tertiary)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact rectangular StepHub Ranked Leaderboard tile — displays ONLY division colors,
+ * division icon, division title, and rank/crowns (zero description clutter).
+ */
+@Composable
+private fun StepCrownsCompactTile(
+    crownsState: StepCrownsState,
+    myRank: Int?,
+    onOpenLeaderboard: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val division = crownsState.division
+    val formattedCrowns = remember(crownsState.crowns) {
+        NumberFormat.getNumberInstance(Locale.US).format(crownsState.crowns)
+    }
+    val cardShape = RoundedCornerShape(20.dp)
+
+    Box(
+        modifier = modifier
+            .height(104.dp)
+            .shadow(6.dp, cardShape, ambientColor = division.primaryColor.copy(alpha = 0.35f))
+            .clip(cardShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        division.primaryColor,
+                        division.primaryColor.copy(alpha = 0.88f),
+                        division.secondaryColor
+                    )
+                )
+            )
+            .border(1.2.dp, Color.White.copy(alpha = 0.45f), cardShape)
+            .clickable(onClick = onOpenLeaderboard)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.28f))
+                        .border(1.2.dp, Color(0xFFFCE39D), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Leaderboard,
+                        contentDescription = "StepHub Leaderboard",
+                        tint = Color(0xFFFCE39D),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    if (crownsState.legendaryLocked) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = "Legendary Protected",
+                            tint = Color(0xFFFCE39D),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Surface(
+                        shape = FullRoundedShape,
+                        color = Color.Black.copy(alpha = 0.26f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+                    ) {
+                        Text(
+                            text = if (myRank != null) "#$myRank" else "RANK",
+                            style = MonoSmall,
+                            color = Color(0xFFFCE39D),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = division.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EmojiEvents,
+                        contentDescription = null,
+                        tint = Color(0xFFFCE39D),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = formattedCrowns,
+                        style = MonoSmall,
+                        color = Color(0xFFFFF4D8),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact rectangular Club tile paired beside the Rank tile — displays ONLY the user's
+ * custom club colors, club crest logo, home kit, and club name.
+ */
+@Composable
+private fun StepHubClubCompactTile(
+    clubState: MyClubState,
+    onCustomizeClub: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val baseColor = clubState.palette.primaryColor
+    val midColor = lerp(baseColor, Color(0xFF141112), 0.28f)
+    val goldAccent = Color(0xFFF4CA64)
+    val cardShape = RoundedCornerShape(20.dp)
+
+    Box(
+        modifier = modifier
+            .height(104.dp)
+            .shadow(6.dp, cardShape, ambientColor = baseColor.copy(alpha = 0.35f))
+            .clip(cardShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(baseColor, midColor, Color(0xFFC68A1E))
+                )
+            )
+            .border(1.2.dp, goldAccent.copy(alpha = 0.55f), cardShape)
+            .clickable(onClick = onCustomizeClub)
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            rotate(degrees = 28f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+                val stripeWidth = 14.dp.toPx()
+                val gapWidth = 24.dp.toPx()
+                val step = stripeWidth + gapWidth
+                var x = -w
+                while (x < w * 2f) {
+                    drawRect(
+                        color = Color.White.copy(alpha = 0.055f),
+                        topLeft = Offset(x, -h),
+                        size = Size(stripeWidth, h * 3f)
+                    )
+                    x += step
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.Black.copy(alpha = 0.26f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    CustomClubCrestCanvas(
+                        shape = clubState.crestShape,
+                        pattern = clubState.crestPattern,
+                        emblem = clubState.crestEmblem,
+                        palette = clubState.palette,
+                        size = 34.dp
+                    )
+                    CustomClubJerseyCanvas(
+                        clubState = clubState,
+                        size = 36.dp
+                    )
+                }
+            }
+
+            Text(
+                text = clubState.clubName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
  * Creative VIP Trophy Vault & Tier Pass overview displayed above the StepHub game mode cards.
  */
 @Composable
@@ -668,7 +1238,7 @@ private fun VipTrophyPassCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${tierInfo.name} VIP Pass",
+                            text = "${tierInfo.name} Trophy Pass",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = OnSurface,
@@ -676,7 +1246,7 @@ private fun VipTrophyPassCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Redeem trophies for VIP perks",
+                            text = "Redeem trophies for exclusive perks",
                             style = MaterialTheme.typography.bodySmall,
                             color = OnSurfaceVariant,
                             maxLines = 1,
@@ -787,6 +1357,348 @@ private fun VipTrophyPassCard(
                         },
                         style = MonoSmall,
                         color = Secondary10
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepCrownsRankedBanner(
+    crownsState: StepCrownsState,
+    myRank: Int?,
+    onOpenLeaderboard: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val division = crownsState.division
+    val nextDiv = crownsState.nextDivision
+    val formattedCrowns = remember(crownsState.crowns) {
+        NumberFormat.getNumberInstance(Locale.US).format(crownsState.crowns)
+    }
+    val countdown = remember { StepCrownSeasonClock.countdownLabel() }
+    val surgeReady = remember(crownsState.dailyFirstWinDate) { crownsState.isDailyFirstWinAvailable() }
+    val cardShape = RoundedCornerShape(22.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(8.dp, cardShape, ambientColor = division.primaryColor.copy(alpha = 0.35f))
+            .clip(cardShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        division.primaryColor,
+                        division.primaryColor.copy(alpha = 0.88f),
+                        division.secondaryColor
+                    )
+                )
+            )
+            .border(1.2.dp, Color.White.copy(alpha = 0.45f), cardShape)
+            .clickable(onClick = onOpenLeaderboard)
+            .padding(AppSpacing.GutterLg)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.28f))
+                            .border(1.2.dp, Color(0xFFFCE39D), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Leaderboard,
+                            contentDescription = "StepHub Ranked Leaderboard",
+                            tint = Color(0xFFFCE39D),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = division.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (crownsState.legendaryLocked) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shield,
+                                    contentDescription = "Legendary Protected",
+                                    tint = Color(0xFFFCE39D),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = buildString {
+                                append("$formattedCrowns StepCrowns")
+                                if (myRank != null) append(" • #$myRank")
+                                append(" • $countdown")
+                            },
+                            style = MonoSmall,
+                            color = Color(0xFFFFF4D8),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = FullRoundedShape,
+                    color = Color.White,
+                    shadowElevation = 2.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Leaderboard",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Primary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = Primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (nextDiv != null) {
+                        "${crownsState.crownsToNextDivision} Crowns to ${nextDiv.title}"
+                    } else {
+                        "Legendary Floor Locked • No Relegation!"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.92f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (surgeReady) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        shape = FullRoundedShape,
+                        color = Color(0xFFF4CA64)
+                    ) {
+                        Text(
+                            text = "First-Win +25 READY",
+                            style = MonoSmall,
+                            color = Color(0xFF2B1800),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact StepHub Identity Club banner placed directly below the Rank card so it is
+ * clearly recognized as every StepHub member's personal club identity (where StepCoins
+ * are redeemed for crest, kit, colors & stadium), rather than a game mode.
+ */
+@Composable
+private fun StepHubIdentityClubBanner(
+    clubState: MyClubState,
+    formattedCoins: String,
+    onCustomizeClub: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val baseColor = clubState.palette.primaryColor
+    val midColor = lerp(baseColor, Color(0xFF141112), 0.28f)
+    val goldAccent = Color(0xFFF4CA64)
+    val cardShape = RoundedCornerShape(22.dp)
+    val ticketsReady = remember(clubState.lastIncomeClaimMs) { clubState.canClaimMatchdayIncome() }
+    val formattedSeats = remember(clubState.stadiumTier.capacity) {
+        NumberFormat.getNumberInstance(Locale.US).format(clubState.stadiumTier.capacity)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(8.dp, cardShape, ambientColor = baseColor.copy(alpha = 0.35f))
+            .clip(cardShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        baseColor,
+                        midColor,
+                        Color(0xFFC68A1E)
+                    )
+                )
+            )
+            .border(1.2.dp, goldAccent.copy(alpha = 0.55f), cardShape)
+            .clickable(onClick = onCustomizeClub)
+    ) {
+        // Subtle diagonal floodlight stripes matching the club card
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            rotate(degrees = 28f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+                val stripeWidth = 18.dp.toPx()
+                val gapWidth = 30.dp.toPx()
+                val step = stripeWidth + gapWidth
+                var x = -w
+                while (x < w * 2f) {
+                    drawRect(
+                        color = Color.White.copy(alpha = 0.05f),
+                        topLeft = Offset(x, -h),
+                        size = Size(stripeWidth, h * 3f)
+                    )
+                    x += step
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.GutterLg),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.Black.copy(alpha = 0.26f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            CustomClubCrestCanvas(
+                                shape = clubState.crestShape,
+                                pattern = clubState.crestPattern,
+                                emblem = clubState.crestEmblem,
+                                palette = clubState.palette,
+                                size = 34.dp
+                            )
+                            CustomClubJerseyCanvas(
+                                clubState = clubState,
+                                size = 36.dp
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = clubState.clubName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = clubState.stadiumName,
+                            style = MonoSmall,
+                            color = Color(0xFFFFF4D8),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Surface(
+                    shape = FullRoundedShape,
+                    color = Color.White,
+                    shadowElevation = 2.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Customize",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Primary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = Primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${clubState.stadiumTier.title} • $formattedSeats seats",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.90f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = FullRoundedShape,
+                    color = if (ticketsReady) Color(0xFFF4CA64) else Color.Black.copy(alpha = 0.28f),
+                    border = if (ticketsReady) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+                ) {
+                    Text(
+                        text = if (ticketsReady) "Tickets Ready!" else "$formattedCoins Coins",
+                        style = MonoSmall,
+                        color = if (ticketsReady) Color(0xFF2B1800) else Color(0xFFFFF4D8),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -1001,6 +1913,17 @@ fun StepHubHeroModeCard(
     )
 
     val cardShape = RoundedCornerShape(24.dp)
+    val glowBase = mode.gradientColors.firstOrNull() ?: Color(0xFF8C0B23)
+    val infinite = rememberInfiniteTransition(label = "stephub_card_shimmer_${mode.id}")
+    val shimmerSweep by infinite.animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_sweep_${mode.id}"
+    )
 
     Box(
         modifier = modifier
@@ -1008,8 +1931,8 @@ fun StepHubHeroModeCard(
             .shadow(
                 elevation = 14.dp,
                 shape = cardShape,
-                ambientColor = Color(0xFF8C0B23),
-                spotColor = Color(0xFFC68A1E)
+                ambientColor = glowBase,
+                spotColor = mode.accentTint
             )
             .clip(cardShape)
             .background(
@@ -1020,27 +1943,28 @@ fun StepHubHeroModeCard(
                 )
             )
             .border(
-                width = 1.dp,
-                color = SecondaryContainer.copy(alpha = 0.5f),
+                width = 1.2.dp,
+                color = mode.accentTint.copy(alpha = 0.55f),
                 shape = cardShape
             )
     ) {
-        // Diagonal Stadium Light-Beam Texture
+        // Diagonal Stadium Light-Beam Texture + Dynamic Shimmer Sweep
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
 
-            // Soft diagonal shimmer beam
+            // Animated holographic light sweep
+            val sweepX = w * shimmerSweep
             drawRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.14f),
                         Color.Transparent,
-                        Color(0xFFFFE8A3).copy(alpha = 0.11f),
+                        Color.White.copy(alpha = 0.14f),
+                        mode.accentTint.copy(alpha = 0.16f),
                         Color.Transparent
                     ),
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h)
+                    start = Offset(sweepX - w * 0.32f, 0f),
+                    end = Offset(sweepX + w * 0.22f, h)
                 )
             )
 
@@ -1377,41 +2301,6 @@ fun StepHubEntranceOverlay(
                     style = Stroke(width = 4.dp.toPx())
                 )
             }
-
-            // Center rotating golden halo ring behind crest
-            val haloAlpha = crestAlpha.value * 0.65f
-            if (haloAlpha > 0.01f) {
-                val haloRadius = 86.dp.toPx() * crestScale.value
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFF4CA64).copy(alpha = haloAlpha * 0.55f),
-                            Color(0xFF10C96F).copy(alpha = haloAlpha * 0.22f),
-                            Color.Transparent
-                        ),
-                        center = center,
-                        radius = haloRadius * 1.45f
-                    ),
-                    radius = haloRadius * 1.45f,
-                    center = center
-                )
-                rotate(degrees = ringRotation.value, pivot = center) {
-                    drawCircle(
-                        brush = Brush.sweepGradient(
-                            colors = listOf(
-                                Color(0xFFFCE39D).copy(alpha = haloAlpha),
-                                Color.Transparent,
-                                Color(0xFFF4CA64).copy(alpha = haloAlpha * 0.85f),
-                                Color.Transparent
-                            ),
-                            center = center
-                        ),
-                        radius = haloRadius * 0.82f,
-                        center = center,
-                        style = Stroke(width = 2.5.dp.toPx())
-                    )
-                }
-            }
         }
 
         // Center StepHub Hexagonal Crest + VIP Emblem
@@ -1422,42 +2311,55 @@ fun StepHubEntranceOverlay(
                 scaleY = crestScale.value
             },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            StepHubHexagonalCrest(modifier = Modifier.size(width = 76.dp, height = 84.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Box(
+                modifier = Modifier.size(164.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "StepHub",
-                    style = DisplayLgMobile,
-                    color = Color.White
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(FullRoundedShape)
-                        .background(
-                            Brush.linearGradient(
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val haloAlpha = crestAlpha.value * 0.65f
+                    if (haloAlpha > 0.01f) {
+                        val haloRadius = 78.dp.toPx()
+                        drawCircle(
+                            brush = Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFFB57614),
-                                    Color(0xFFF4CA64),
-                                    Color(0xFFC68A1E),
-                                    Color(0xFFFCE39D)
-                                )
-                            )
+                                    Color(0xFFF4CA64).copy(alpha = haloAlpha * 0.55f),
+                                    Color(0xFF10C96F).copy(alpha = haloAlpha * 0.22f),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = haloRadius
+                            ),
+                            radius = haloRadius,
+                            center = center
                         )
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = "VIP",
-                        style = MonoSmall,
-                        color = Secondary10,
-                        letterSpacing = 1.2.sp
-                    )
+                        rotate(degrees = ringRotation.value, pivot = center) {
+                            drawCircle(
+                                brush = Brush.sweepGradient(
+                                    colors = listOf(
+                                        Color(0xFFFCE39D).copy(alpha = haloAlpha),
+                                        Color.Transparent,
+                                        Color(0xFFF4CA64).copy(alpha = haloAlpha * 0.85f),
+                                        Color.Transparent
+                                    ),
+                                    center = center
+                                ),
+                                radius = 62.dp.toPx(),
+                                center = center,
+                                style = Stroke(width = 2.5.dp.toPx())
+                            )
+                        }
+                    }
                 }
+                StepHubHexagonalCrest(modifier = Modifier.size(width = 76.dp, height = 84.dp))
             }
+
+            Text(
+                text = "StepHub",
+                style = DisplayLgMobile,
+                color = Color.White
+            )
         }
     }
 }

@@ -90,6 +90,7 @@ import com.stepan.stepball.data.TikiTakaTrophies
 import com.stepan.stepball.model.CriterionType
 import com.stepan.stepball.model.GridCriterion
 import com.stepan.stepball.model.GridPlayer
+import com.stepan.stepball.model.StepCardUtility
 import com.stepan.stepball.model.TikiTakaCell
 import com.stepan.stepball.model.TikiTakaRoom
 import com.stepan.stepball.ui.components.PlayerAvatar
@@ -131,6 +132,7 @@ fun TikiTakaScreen(
     roomCode: String,
     currentUid: String,
     onlineRepository: TikiTakaOnlineRepository,
+    scoutedPlayerKeys: Set<String> = emptySet(),
     onMatchXpEarned: (won: Boolean, draw: Boolean, xpEarned: Int) -> Unit,
     onH2HResult: (opponentUid: String, opponentName: String, opponentInitials: String, won: Boolean, draw: Boolean, matchKey: String) -> Unit = { _, _, _, _, _, _ -> },
     onLeaveRoom: () -> Unit,
@@ -656,6 +658,7 @@ fun TikiTakaScreen(
             colCriterion = colCrit,
             engine = activeEngine,
             usedPlayerNames = usedNames,
+            scoutedPlayerKeys = scoutedPlayerKeys,
             turnSecondsLeft = turnSecondsLeft,
             onDismiss = { activeCellIndex = null },
             onPlayerSelected = { player ->
@@ -1042,6 +1045,7 @@ private fun PlayerPickerDialog(
     colCriterion: GridCriterion,
     engine: TikiTakaEngine,
     usedPlayerNames: Set<String>,
+    scoutedPlayerKeys: Set<String>,
     turnSecondsLeft: Int,
     onDismiss: () -> Unit,
     onPlayerSelected: (GridPlayer) -> Unit
@@ -1204,14 +1208,18 @@ private fun PlayerPickerDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             items(suggestions, key = { it.name }) { player ->
+                                val isScouted = StepCardUtility.isPlayerScouted(player.name, scoutedPlayerKeys)
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .clickable { onPlayerSelected(player) },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = SurfaceContainerLow,
-                                    border = BorderStroke(1.dp, OutlineVariant)
+                                    color = if (isScouted) Secondary95.copy(alpha = 0.55f) else SurfaceContainerLow,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isScouted) Color(0xFFC68A1E) else OutlineVariant
+                                    )
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -1220,14 +1228,35 @@ private fun PlayerPickerDialog(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = player.name,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = OnSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = player.name,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = OnSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            if (isScouted) {
+                                                Surface(
+                                                    shape = FullRoundedShape,
+                                                    color = Color(0xFFF4CA64)
+                                                ) {
+                                                    Text(
+                                                        text = "★ Scouted",
+                                                        style = MonoSmall,
+                                                        color = Color(0xFF2B1800),
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = "Select",

@@ -415,6 +415,24 @@ class FriendsRepository(
         val rawOnline = getBoolean(PresenceRepository.FIELD_IS_ONLINE) ?: false
         val lastActiveAt = getLong(PresenceRepository.FIELD_LAST_ACTIVE_AT) ?: 0L
 
+        @Suppress("UNCHECKED_CAST")
+        val clubMap = get(ClubBuilderRepository.FIELD_CLUB_BUILDER) as? Map<String, Any>
+        val identityClub = clubMap?.let { ClubBuilderRepository.fromFirestoreMap(it) }
+
+        @Suppress("UNCHECKED_CAST")
+        val stepCardsMap = get(StepCardRepository.FIELD_STEP_CARDS) as? Map<String, Any>
+        val parsedCardsState = stepCardsMap?.let { StepCardRepository.fromFirestoreMap(it) }
+        val topUnlocked = (get(StepCardRepository.FIELD_UNLOCKED_CARDS) as? List<*>)
+            ?.mapNotNull { (it as? Number)?.toInt() }
+            .orEmpty()
+        val unlockedIds = if (topUnlocked.isNotEmpty()) topUnlocked else parsedCardsState?.unlockedCardIds.orEmpty()
+        val topPinned = (get(StepCardRepository.FIELD_PINNED_CARDS) as? List<*>)
+            ?.mapNotNull { (it as? Number)?.toInt() }
+            .orEmpty()
+        val pinnedIds = if (topPinned.isNotEmpty()) topPinned else parsedCardsState?.pinnedCardIds.orEmpty()
+        val captainId = (get(StepCardRepository.FIELD_CAPTAIN_CARD_ID) as? Number)?.toInt()
+            ?: parsedCardsState?.captainCardId
+
         return FriendFullProfile(
             uid = uid,
             displayName = name,
@@ -436,7 +454,11 @@ class FriendsRepository(
             bestStreak = bestStreak,
             gamesPlayed = getLong("gamesPlayed")?.toInt() ?: 0,
             accuracyPercent = accuracy,
-            dailyWins = getLong("dailyWins")?.toInt() ?: 0
+            dailyWins = getLong("dailyWins")?.toInt() ?: 0,
+            identityClub = identityClub,
+            unlockedCardIds = unlockedIds,
+            pinnedCardIds = pinnedIds,
+            captainCardId = captainId
         )
     }
 

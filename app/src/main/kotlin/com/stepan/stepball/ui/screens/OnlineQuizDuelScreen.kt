@@ -114,6 +114,7 @@ fun OnlineQuizDuelScreen(
         matchKey: String
     ) -> Unit,
     onLeaveRoom: () -> Unit,
+    scoutedPlayerKeys: Set<String> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -537,7 +538,8 @@ fun OnlineQuizDuelScreen(
                                 onFinish = onQuizFinish,
                                 onCloseClick = onForfeitClose,
                                 roundSeed = room.quizSeed,
-                                onProgressUpdate = onProgress
+                                onProgressUpdate = onProgress,
+                                scoutedPlayerKeys = scoutedPlayerKeys
                             )
                             "score" -> GuessTheScoreScreen(
                                 difficultyLabel = modeMeta?.difficultyLevel ?: "Medium",

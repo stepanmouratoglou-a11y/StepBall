@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -114,6 +116,7 @@ fun OnlinePlayScreen(
     onInviteFriendToRoom: suspend (friend: FriendEntry, existingRoomCode: String?) -> Result<String>,
     onAcceptGameInvite: suspend (GameInvite) -> Result<String>,
     onDeclineGameInvite: (GameInvite) -> Unit,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -137,6 +140,7 @@ fun OnlinePlayScreen(
     ) {
         Scaffold(containerColor = Color.Transparent) { innerPadding ->
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),

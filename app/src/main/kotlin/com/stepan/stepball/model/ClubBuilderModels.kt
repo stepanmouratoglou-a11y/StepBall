@@ -110,7 +110,7 @@ enum class ClubKitPattern(val id: String, val label: String, val costCoins: Int)
     HORIZONTAL_HOOPS("hoops", "Hoops", 120),
     DIAGONAL_SASH("sash", "Sash", 160),
     HALF_AND_HALF("halves", "Halves", 160),
-    VIP_GOLD_TRIM("vip_gold", "VIP Gold", 320);
+    VIP_GOLD_TRIM("vip_gold", "Royal Gold", 320);
 
     companion object {
         fun fromId(id: String): ClubKitPattern = entries.find { it.id == id } ?: PLAIN
@@ -130,7 +130,7 @@ enum class ClubColorPalette(
     EMERALD_PITCH("emerald", "Emerald", 0xFF006837, 0xFFFFFFFF, 0xFFA5F4B6, 60),
     ROYAL_NAVY("navy", "Royal Blue", 0xFF1D4ED8, 0xFFFFFFFF, 0xFF93C5FD, 80),
     SUNSET_AMBER("amber", "Amber Gold", 0xFFB45309, 0xFF1F1B1A, 0xFFFDE68A, 120),
-    MIDNIGHT_GOLD("midnight", "Midnight VIP", 0xFF18181B, 0xFFF4CA64, 0xFFFCE39D, 220),
+    MIDNIGHT_GOLD("midnight", "Midnight Gold", 0xFF18181B, 0xFFF4CA64, 0xFFFCE39D, 220),
     VIOLET_GALAXY("violet", "Galaxy Purple", 0xFF6D28D9, 0xFFFFFFFF, 0xFFDDD6FE, 160);
 
     val primaryColor: Color get() = Color(primaryHex)

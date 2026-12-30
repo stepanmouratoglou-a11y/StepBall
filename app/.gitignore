@@ -18,6 +18,8 @@ local.properties
 *.ap_
 *.dex
 *.class
+.env
+*.env
 bin/
 gen/
 out/

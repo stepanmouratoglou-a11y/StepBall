@@ -351,7 +351,16 @@ class UserStatsRepository(
     }
 
     /**
-     * Awards StepHub trophies locally and atomically in Firestore (`users/{uid}.trophies`).
+     * Keeps local DataStore trophies mirrored with the unified StepCrowns / Trophies balance.
+     */
+    suspend fun setTrophiesLocal(newTotal: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.TROPHIES] = newTotal.coerceAtLeast(0)
+        }
+    }
+
+    /**
+     * Awards StepHub trophies locally and atomically in Firestore (`users/{uid}.trophies` & `stepCrowns`).
      */
     suspend fun awardTrophies(deltaTrophies: Int, uid: String? = null) {
         if (deltaTrophies <= 0) return
@@ -363,11 +372,14 @@ class UserStatsRepository(
                 val docRef = firestore.collection(COLLECTION_USERS).document(uid)
                 firestore.runTransaction { tx ->
                     val snap = tx.get(docRef)
-                    val prev = snap.getLong("trophies")?.toInt() ?: 0
+                    val prevTrophies = snap.getLong("trophies")?.toInt() ?: 0
+                    val prevCrowns = snap.getLong("stepCrowns")?.toInt() ?: 0
+                    val updated = maxOf(prevTrophies, prevCrowns) + deltaTrophies
                     tx.set(
                         docRef,
                         mapOf(
-                            "trophies" to (prev + deltaTrophies),
+                            "trophies" to updated,
+                            "stepCrowns" to updated,
                             "updatedAt" to FieldValue.serverTimestamp()
                         ),
                         SetOptions.merge()
@@ -940,6 +952,15 @@ class UserStatsRepository(
             else -> localFallback.dailyRewardedModes
         }
 
+        val remoteCrowns = doc.getLong("stepCrowns")?.toInt()
+        val remoteTrophies = doc.getLong("trophies")?.toInt()
+        val unifiedTrophies = when {
+            remoteCrowns != null && remoteTrophies != null -> maxOf(remoteCrowns, remoteTrophies)
+            remoteCrowns != null -> remoteCrowns
+            remoteTrophies != null -> remoteTrophies
+            else -> localFallback.trophies
+        }.coerceAtLeast(0)
+
         return UserStats(
             name = displayName.ifBlank { "Player" },
             initials = initials.ifBlank { "PL" },
@@ -954,7 +975,7 @@ class UserStatsRepository(
             gamesPlayed = gamesPlayed,
             accuracyPercent = accuracy,
             dailyWins = dailyWins,
-            trophies = doc.getLong("trophies")?.toInt() ?: localFallback.trophies,
+            trophies = unifiedTrophies,
             coins = doc.getLong("coins")?.toInt() ?: localFallback.coins,
             dailyRewardedModes = dailyRewardedModes,
             modeStats = modeStats,

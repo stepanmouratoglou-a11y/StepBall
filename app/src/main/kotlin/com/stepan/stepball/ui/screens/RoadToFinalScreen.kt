@@ -2,6 +2,7 @@ package com.stepan.stepball.ui.screens
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -16,6 +17,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -100,6 +104,8 @@ import com.stepan.stepball.ui.components.CelebrationConfettiOverlay
 import com.stepan.stepball.ui.components.FloatingXpBurst
 import com.stepan.stepball.ui.components.QuizComboStreakBadge
 import com.stepan.stepball.ui.components.ReportProblemButton
+import com.stepan.stepball.ui.components.RoadChampionshipQuestionCard
+import com.stepan.stepball.ui.components.RoadToFinalVipBackground
 import com.stepan.stepball.ui.components.rememberWrongAnswerShakeOffset
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Background
@@ -141,6 +147,7 @@ fun RoadToFinalScreen(
     roadState: RoadToFinalState,
     onBeginStageAttempt: (stageIndex: Int) -> Boolean,
     onStageFinished: (stageIndex: Int, correctAnswers: Int, totalQuestions: Int, earnedTrophies: Int) -> Unit,
+    onManualRefreshBracket: () -> Boolean = { false },
     onStartNewSeasonDraw: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -149,6 +156,7 @@ fun RoadToFinalScreen(
     var activeStageIndex by remember { mutableStateOf<Int?>(null) }
     var stageAttemptSeed by remember { mutableIntStateOf(0) }
     var justClearedStageIndex by remember { mutableStateOf<Int?>(null) }
+    var showRefreshDialog by remember { mutableStateOf(false) }
 
     // Choreographed 3-beat unlock animation when advancing from a cleared stage back to the ladder
     val clearedStampScale = remember { Animatable(1f) }
@@ -245,10 +253,9 @@ fun RoadToFinalScreen(
     }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Background)
+        modifier = modifier.fillMaxSize()
     ) {
+        RoadToFinalVipBackground(modifier = Modifier.fillMaxSize())
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -354,42 +361,27 @@ fun RoadToFinalScreen(
                 )
             }
 
-            // 3. Knockout Path Header
+            // 3. Knockout Path Header (2 clean rows so pills & "Stage X / 5" never fold)
             item {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Knockout Path",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = OnSurface
-                    )
-
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Knockout Retry Budget Pill (Stage 1 replays are free; R16..Final share 2 retries)
-                        Surface(
-                            shape = FullRoundedShape,
-                            color = if (roadState.retriesRemaining > 0) Secondary95 else ErrorContainer,
-                            border = BorderStroke(
-                                1.dp,
-                                if (roadState.retriesRemaining > 0) SecondaryContainer else Error.copy(alpha = 0.45f)
-                            )
-                        ) {
-                            Text(
-                                text = "${roadState.retriesRemaining}/${RoadToFinalRepository.MAX_RETRIES_PER_TOURNAMENT} Retries",
-                                style = MonoSmall,
-                                color = if (roadState.retriesRemaining > 0) Secondary10 else OnErrorContainer,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
+                        Text(
+                            text = "Knockout Path",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = OnSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
 
                         if (roadState.isTournamentWon || roadState.isEliminated) {
                             Surface(
@@ -415,15 +407,94 @@ fun RoadToFinalScreen(
                                         text = "Next Cup",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Primary10,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
                         } else {
+                            Surface(
+                                shape = FullRoundedShape,
+                                color = SurfaceContainerLow,
+                                border = BorderStroke(1.dp, OutlineVariant)
+                            ) {
+                                Text(
+                                    text = "Stage ${roadState.currentStageIndex + 1} / 5",
+                                    style = MonoSmall,
+                                    color = OnSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Manual Bracket Refresh Button (1 Free + 1 recharged on every Tournament Win)
+                        Surface(
+                            modifier = Modifier
+                                .clip(FullRoundedShape)
+                                .clickable {
+                                    if (roadState.canManualRefresh) {
+                                        showRefreshDialog = true
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            "No refreshes left — win a tournament to earn a Win Refresh!",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                            shape = FullRoundedShape,
+                            color = if (roadState.canManualRefresh) Tertiary95 else SurfaceContainerLow,
+                            border = BorderStroke(
+                                1.dp,
+                                if (roadState.canManualRefresh) Tertiary.copy(alpha = 0.45f) else OutlineVariant
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Refresh bracket quizzes",
+                                    tint = if (roadState.canManualRefresh) Tertiary else OnSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Refresh (${roadState.refreshesAvailable})",
+                                    style = MonoSmall,
+                                    color = if (roadState.canManualRefresh) Tertiary10 else OnSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        // Knockout Retry Budget Pill (Stage 1 replays are free; R16..Final share 2 retries)
+                        Surface(
+                            shape = FullRoundedShape,
+                            color = if (roadState.retriesRemaining > 0) Secondary95 else ErrorContainer,
+                            border = BorderStroke(
+                                1.dp,
+                                if (roadState.retriesRemaining > 0) SecondaryContainer else Error.copy(alpha = 0.45f)
+                            )
+                        ) {
                             Text(
-                                text = "Stage ${roadState.currentStageIndex + 1} / 5",
+                                text = "${roadState.retriesRemaining}/${RoadToFinalRepository.MAX_RETRIES_PER_TOURNAMENT} Retries",
                                 style = MonoSmall,
-                                color = OnSurfaceVariant
+                                color = if (roadState.retriesRemaining > 0) Secondary10 else OnErrorContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
                     }
@@ -555,6 +626,94 @@ fun RoadToFinalScreen(
             }
 
             item { Spacer(modifier = Modifier.height(12.dp)) }
+        }
+
+        if (showRefreshDialog) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showRefreshDialog = false },
+                containerColor = SurfaceContainerLowest,
+                shape = RoundedCornerShape(24.dp),
+                icon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = Tertiary,
+                        modifier = Modifier.size(30.dp)
+                    )
+                },
+                title = {
+                    Text(
+                        text = "Refresh Bracket Quizzes?",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = OnSurface
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Draws 5 brand-new quizzes for Group Stage through the Final and resets this run's retries.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = OnSurfaceVariant
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = SurfaceContainerLow,
+                            border = BorderStroke(1.dp, OutlineVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Free Refresh", style = MaterialTheme.typography.labelMedium, color = OnSurface)
+                                    Text(
+                                        text = if (roadState.freeRefreshAvailable) "Available ✓" else "Used",
+                                        style = MonoSmall,
+                                        color = if (roadState.freeRefreshAvailable) Tertiary else OnSurfaceVariant
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Tournament Win Refresh", style = MaterialTheme.typography.labelMedium, color = OnSurface)
+                                    Text(
+                                        text = if (roadState.winRefreshAvailable) "Available ✓" else "Win Cup to earn",
+                                        style = MonoSmall,
+                                        color = if (roadState.winRefreshAvailable) Tertiary else Secondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showRefreshDialog = false
+                            if (onManualRefreshBracket()) {
+                                justClearedStageIndex = null
+                                Toast.makeText(context, "Bracket refreshed with 5 new quizzes!", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        shape = FullRoundedShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = Tertiary, contentColor = Color.White)
+                    ) {
+                        Text("Refresh Now", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showRefreshDialog = false }) {
+                        Text("Cancel", color = OnSurfaceVariant)
+                    }
+                }
+            )
         }
     }
 }
@@ -1172,10 +1331,9 @@ private fun RoadToFinalStageQuizScreen(
     }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceBg)
+        modifier = modifier.fillMaxSize()
     ) {
+        RoadToFinalVipBackground(modifier = Modifier.fillMaxSize())
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1325,71 +1483,23 @@ private fun RoadToFinalStageQuizScreen(
                 contentPadding = PaddingValues(bottom = AppSpacing.GutterLg),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
             ) {
-                // Prompt Card
+                // Upgraded StepHub Championship Question Card (renders authentic original visual formats + luxury polish)
                 item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        color = SurfaceContainerLowest,
-                        border = BorderStroke(1.dp, OutlineVariant)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(AppSpacing.GutterLg),
-                            verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = FullRoundedShape,
-                                    color = Primary95
-                                ) {
-                                    Text(
-                                        text = "${theme.venueTag} · ${tier.difficultyLabel}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Primary10,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "+${RoadToFinalRepository.TROPHIES_PER_CORRECT_ANSWER} 🏆",
-                                    style = MonoSmall,
-                                    color = Secondary10
-                                )
-                            }
-
-                            Text(
-                                text = currentQuestion.prompt,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = OnSurface
-                            )
-
-                            AnimatedVisibility(
-                                visible = revealAnswer,
-                                enter = fadeIn(),
-                                exit = fadeOut()
-                            ) {
-                                val isRight = selectedOption == currentQuestion.correctAnswer
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (isRight) Tertiary95 else Primary95,
-                                    border = BorderStroke(1.dp, if (isRight) Tertiary else Primary)
-                                ) {
-                                    Text(
-                                        text = currentQuestion.factNote,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isRight) Tertiary10 else Primary10,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                                    )
-                                }
-                            }
-                        }
+                    AnimatedContent(
+                        targetState = currentQuestion,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { it / 5 }) togetherWith
+                                (fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { -it / 6 })
+                        },
+                        label = "road_question_transition"
+                    ) { q ->
+                        RoadChampionshipQuestionCard(
+                            question = q,
+                            theme = theme,
+                            tier = tier,
+                            revealAnswer = revealAnswer,
+                            selectedOption = selectedOption
+                        )
                     }
                 }
 
@@ -1418,7 +1528,7 @@ private fun RoadToFinalStageQuizScreen(
                                 targetValue = when {
                                     revealAnswer && isCorrect -> Tertiary
                                     revealAnswer && isSelected && !isCorrect -> Error
-                                    else -> OutlineVariant
+                                    else -> Color(0xFFE6C27A).copy(alpha = 0.75f)
                                 },
                                 label = "road_opt_border"
                             )
@@ -1607,16 +1717,16 @@ private fun RoadStageQualificationView(
     }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(AppSpacing.PageMargin),
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
+        RoadToFinalVipBackground(modifier = Modifier.fillMaxSize())
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(AppSpacing.PageMargin),
             shape = RoundedCornerShape(28.dp),
             color = if (passedStage) SurfaceContainerLowest else Color(0xFFFFF4F3),
             border = BorderStroke(
@@ -2245,25 +2355,6 @@ fun RoadToFinalEntranceOverlay(
                     size = Size(w * 0.28f, h * 1.3f)
                 )
             }
-
-            // Center golden glow behind trophy
-            val glowAlpha = contentAlpha.value * 0.65f
-            if (glowAlpha > 0.01f) {
-                val r = 115.dp.toPx() * trophyScale.value
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFF4CA64).copy(alpha = glowAlpha),
-                            Color(0xFFFEA047).copy(alpha = glowAlpha * 0.35f),
-                            Color.Transparent
-                        ),
-                        center = center,
-                        radius = r
-                    ),
-                    radius = r,
-                    center = center
-                )
-            }
         }
 
         Column(
@@ -2276,27 +2367,51 @@ fun RoadToFinalEntranceOverlay(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
-                modifier = Modifier
-                    .size(92.dp)
-                    .graphicsLayer {
-                        scaleX = trophyScale.value
-                        scaleY = trophyScale.value
-                    }
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFFB57614), Color(0xFFF4CA64), Color(0xFFFCE39D))
-                        )
-                    )
-                    .border(2.5.dp, Color.White, CircleShape),
+                modifier = Modifier.size(164.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.EmojiEvents,
-                    contentDescription = "Road to the Final",
-                    tint = Color(0xFF2E1500),
-                    modifier = Modifier.size(48.dp)
-                )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val glowAlpha = contentAlpha.value * 0.65f
+                    if (glowAlpha > 0.01f) {
+                        val r = 80.dp.toPx() * trophyScale.value
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFFF4CA64).copy(alpha = glowAlpha),
+                                    Color(0xFFFEA047).copy(alpha = glowAlpha * 0.35f),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = r
+                            ),
+                            radius = r,
+                            center = center
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(92.dp)
+                        .graphicsLayer {
+                            scaleX = trophyScale.value
+                            scaleY = trophyScale.value
+                        }
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xFFB57614), Color(0xFFF4CA64), Color(0xFFFCE39D))
+                            )
+                        )
+                        .border(2.5.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EmojiEvents,
+                        contentDescription = "Road to the Final",
+                        tint = Color(0xFF2E1500),
+                        modifier = Modifier.size(48.dp)
+                    )
+                }
             }
 
             Column(

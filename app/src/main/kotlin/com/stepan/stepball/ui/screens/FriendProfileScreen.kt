@@ -59,8 +59,12 @@ import com.stepan.stepball.model.BannerTheme
 import com.stepan.stepball.model.FriendEntry
 import com.stepan.stepball.model.FriendH2HRecord
 import com.stepan.stepball.model.ModeH2HStats
+import com.stepan.stepball.model.StepCard
+import com.stepan.stepball.model.StepCardUtility
 import com.stepan.stepball.model.onlineGameModes
+import com.stepan.stepball.ui.components.ClubIdentityProfileCard
 import com.stepan.stepball.ui.components.PlayerAvatar
+import com.stepan.stepball.ui.components.ProfileCardShowcaseSection
 import com.stepan.stepball.ui.components.StreakBadge
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Background
@@ -89,6 +93,7 @@ fun FriendProfileScreen(
     friend: FriendEntry,
     friendsRepository: FriendsRepository,
     h2hRecord: FriendH2HRecord?,
+    stepCardCatalog: List<StepCard> = emptyList(),
     onBackClick: () -> Unit,
     onChallengeFriend: (FriendEntry) -> Unit,
     modifier: Modifier = Modifier
@@ -180,6 +185,16 @@ fun FriendProfileScreen(
             } else {
                 0f
             }
+            val friendShowcaseCards = remember(fullProfile.unlockedCardIds, fullProfile.pinnedCardIds, stepCardCatalog) {
+                StepCardUtility.resolveShowcaseCards(
+                    unlockedIds = fullProfile.unlockedCardIds,
+                    pinnedIds = fullProfile.pinnedCardIds,
+                    catalog = stepCardCatalog
+                )
+            }
+            val friendCaptain = remember(fullProfile.captainCardId, stepCardCatalog) {
+                fullProfile.captainCardId?.let { id -> stepCardCatalog.find { it.id == id } }
+            }
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
@@ -218,7 +233,13 @@ fun FriendProfileScreen(
                                     }
                                 }
 
-                                // Overlapping Profile Photo Avatar with live online dot
+                                // Overlapping Profile Photo Avatar with live online dot (and Captain Frame if equipped)
+                                val friendCaptainCard = remember(fullProfile.captainCardId, stepCardCatalog) {
+                                    fullProfile.captainCardId?.let { id -> stepCardCatalog.find { it.id == id } }
+                                }
+                                val captainBorderColor = friendCaptainCard?.let {
+                                    StepCardUtility.captainPerkFor(it).frameColors.first()
+                                } ?: Color.White
                                 PlayerAvatar(
                                     initials = initials,
                                     backgroundColor = bannerColor,
@@ -226,8 +247,8 @@ fun FriendProfileScreen(
                                     uid = fullProfile.uid,
                                     photoData = photoData,
                                     size = 76.dp,
-                                    borderColor = Color.White,
-                                    borderWidth = 3.dp,
+                                    borderColor = captainBorderColor,
+                                    borderWidth = if (friendCaptainCard != null) 3.5.dp else 3.dp,
                                     textStyle = MaterialTheme.typography.titleLarge,
                                     showOnlineIndicator = true,
                                     isOnline = fullProfile.isOnline,
@@ -402,6 +423,20 @@ fun FriendProfileScreen(
                     }
                 }
 
+                // 1.5. Public Identity Club Card (Club Name, Stadium Name, Badge, Kit & Club Colors)
+                fullProfile.identityClub?.let { club ->
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)) {
+                            Text(
+                                text = "Club",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = OnSurface
+                            )
+                            ClubIdentityProfileCard(clubState = club)
+                        }
+                    }
+                }
+
                 // 2. Season Stats Grid
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)) {
@@ -444,6 +479,17 @@ fun FriendProfileScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                    }
+                }
+
+                // 2.5. Friend's Top 3 Pinned StepCards Showcase (resolved locally from tiny ID array!)
+                if (friendShowcaseCards.isNotEmpty() || friendCaptain != null) {
+                    item {
+                        ProfileCardShowcaseSection(
+                            showcaseCards = friendShowcaseCards,
+                            captainCard = friendCaptain,
+                            canEdit = false
+                        )
                     }
                 }
 

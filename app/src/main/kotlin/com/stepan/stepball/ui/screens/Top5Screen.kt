@@ -82,6 +82,7 @@ import com.stepan.stepball.data.buildTop5SearchPool
 import com.stepan.stepball.data.generateTop5Round
 import com.stepan.stepball.data.normalizeTop5Text
 import com.stepan.stepball.data.searchTop5Players
+import com.stepan.stepball.model.StepCardUtility
 import com.stepan.stepball.model.Top5Entry
 import com.stepan.stepball.model.Top5Question
 import com.stepan.stepball.ui.components.ReportProblemButton
@@ -133,6 +134,7 @@ fun Top5Screen(
     roundSeed: Long? = null,
     onProgressUpdate: ((answered: Int, correct: Int) -> Unit)? = null,
     isPracticeMode: Boolean = false,
+    scoutedPlayerKeys: Set<String> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -568,22 +570,45 @@ fun Top5Screen(
                                     if (idx > 0) {
                                         HorizontalDivider(thickness = 1.dp, color = OutlineVariant.copy(alpha = 0.6f))
                                     }
+                                    val isScouted = StepCardUtility.isPlayerScouted(name, scoutedPlayerKeys)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .background(if (isScouted) Secondary95.copy(alpha = 0.45f) else Color.Transparent)
                                             .clickable { submitGuess(name) }
                                             .padding(horizontal = 14.dp, vertical = 11.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = name,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = OnSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = OnSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (isScouted) {
+                                                    Surface(
+                                                        shape = FullRoundedShape,
+                                                        color = Color(0xFFF4CA64)
+                                                    ) {
+                                                        Text(
+                                                            text = "★ Scouted",
+                                                            style = MonoSmall,
+                                                            color = Color(0xFF2B1800),
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             Text(
                                                 text = subtitle,
                                                 style = MaterialTheme.typography.bodySmall,
