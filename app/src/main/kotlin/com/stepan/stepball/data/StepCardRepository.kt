@@ -264,6 +264,34 @@ class StepCardRepository(
         )
     }
 
+    fun recordRadarResult(
+        isDaily: Boolean,
+        dateStr: String,
+        won: Boolean,
+        guessCount: Int
+    ) {
+        val current = _state.value
+        val nextWins = current.radarWins + if (won) 1 else 0
+        val updated = if (isDaily) {
+            val nextStreak = if (won) {
+                if (current.radarLastDailyDate == dateStr) current.radarDailyStreak
+                else current.radarDailyStreak + 1
+            } else {
+                0
+            }
+            current.copy(
+                radarWins = nextWins,
+                radarDailyStreak = nextStreak,
+                radarLastDailyDate = dateStr,
+                radarLastDailyWon = won,
+                radarLastDailyGuesses = guessCount.coerceAtLeast(1)
+            )
+        } else {
+            current.copy(radarWins = nextWins)
+        }
+        save(updated)
+    }
+
     fun setCaptainCard(cardId: Int?) {
         val current = _state.value
         val validId = cardId?.takeIf { (current.ownedCardCounts[it] ?: 0) > 0 }
@@ -350,6 +378,11 @@ class StepCardRepository(
             mysteryBestScore = prefs.getInt(KEY_MYSTERY_BEST, 0).coerceAtLeast(0),
             shootoutWins = prefs.getInt(KEY_SHOOTOUT_WINS, 0).coerceAtLeast(0),
             shootoutTopBins = prefs.getInt(KEY_SHOOTOUT_TOP_BINS, 0).coerceAtLeast(0),
+            radarWins = prefs.getInt(KEY_RADAR_WINS, 0).coerceAtLeast(0),
+            radarDailyStreak = prefs.getInt(KEY_RADAR_DAILY_STREAK, 0).coerceAtLeast(0),
+            radarLastDailyDate = prefs.getString(KEY_RADAR_LAST_DAILY_DATE, "").orEmpty(),
+            radarLastDailyWon = prefs.getBoolean(KEY_RADAR_LAST_DAILY_WON, false),
+            radarLastDailyGuesses = prefs.getInt(KEY_RADAR_LAST_DAILY_GUESSES, 0).coerceAtLeast(0),
             captainCardId = rawCaptain,
             pinnedCardIds = rawPinned
         )
@@ -371,6 +404,11 @@ class StepCardRepository(
             .putInt(KEY_MYSTERY_BEST, state.mysteryBestScore)
             .putInt(KEY_SHOOTOUT_WINS, state.shootoutWins)
             .putInt(KEY_SHOOTOUT_TOP_BINS, state.shootoutTopBins)
+            .putInt(KEY_RADAR_WINS, state.radarWins)
+            .putInt(KEY_RADAR_DAILY_STREAK, state.radarDailyStreak)
+            .putString(KEY_RADAR_LAST_DAILY_DATE, state.radarLastDailyDate)
+            .putBoolean(KEY_RADAR_LAST_DAILY_WON, state.radarLastDailyWon)
+            .putInt(KEY_RADAR_LAST_DAILY_GUESSES, state.radarLastDailyGuesses)
             .putInt(KEY_CAPTAIN_ID, state.captainCardId ?: -1)
             .putString(KEY_PINNED_IDS, state.pinnedCardIds.joinToString(","))
         if (!ownerUid.isNullOrBlank()) {
@@ -400,6 +438,11 @@ class StepCardRepository(
         private const val KEY_MYSTERY_BEST = "mystery_best_score"
         private const val KEY_SHOOTOUT_WINS = "shootout_wins"
         private const val KEY_SHOOTOUT_TOP_BINS = "shootout_top_bins"
+        private const val KEY_RADAR_WINS = "radar_wins"
+        private const val KEY_RADAR_DAILY_STREAK = "radar_daily_streak"
+        private const val KEY_RADAR_LAST_DAILY_DATE = "radar_last_daily_date"
+        private const val KEY_RADAR_LAST_DAILY_WON = "radar_last_daily_won"
+        private const val KEY_RADAR_LAST_DAILY_GUESSES = "radar_last_daily_guesses"
         private const val KEY_CAPTAIN_ID = "captain_card_id"
         private const val KEY_PINNED_IDS = "pinned_card_ids"
 
@@ -618,6 +661,11 @@ class StepCardRepository(
                 "mysteryBestScore" to state.mysteryBestScore,
                 "shootoutWins" to state.shootoutWins,
                 "shootoutTopBins" to state.shootoutTopBins,
+                "radarWins" to state.radarWins,
+                "radarDailyStreak" to state.radarDailyStreak,
+                "radarLastDailyDate" to state.radarLastDailyDate,
+                "radarLastDailyWon" to state.radarLastDailyWon,
+                "radarLastDailyGuesses" to state.radarLastDailyGuesses,
                 "updatedAtMs" to nowMs
             )
             state.captainCardId?.let { map[FIELD_CAPTAIN_CARD_ID] = it }
@@ -671,6 +719,11 @@ class StepCardRepository(
                 mysteryBestScore = (raw["mysteryBestScore"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
                 shootoutWins = (raw["shootoutWins"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
                 shootoutTopBins = (raw["shootoutTopBins"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+                radarWins = (raw["radarWins"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+                radarDailyStreak = (raw["radarDailyStreak"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
+                radarLastDailyDate = (raw["radarLastDailyDate"] as? String).orEmpty(),
+                radarLastDailyWon = (raw["radarLastDailyWon"] as? Boolean) ?: false,
+                radarLastDailyGuesses = (raw["radarLastDailyGuesses"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
                 captainCardId = rawCaptain,
                 pinnedCardIds = rawPinned
             )

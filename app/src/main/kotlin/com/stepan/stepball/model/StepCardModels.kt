@@ -280,6 +280,11 @@ data class StepCardCollectionState(
     val mysteryBestScore: Int = 0,
     val shootoutWins: Int = 0,
     val shootoutTopBins: Int = 0,
+    val radarWins: Int = 0,
+    val radarDailyStreak: Int = 0,
+    val radarLastDailyDate: String = "",
+    val radarLastDailyWon: Boolean = false,
+    val radarLastDailyGuesses: Int = 0,
     val captainCardId: Int? = null,
     val pinnedCardIds: List<Int> = emptyList()
 ) {

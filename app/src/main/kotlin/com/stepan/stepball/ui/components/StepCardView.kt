@@ -797,6 +797,12 @@ fun StepCardModeEntranceOverlay(
             listOf(Color(0xFF0B0718), Color(0xFF881337), Color(0xFFE11D48), Color(0xFFD97706)),
             Color(0xFFFFD166)
         )
+        "step_radar" -> Quad(
+            "StepRadar",
+            "8 GUESSES • LOCK ONTO THE HIDDEN PLAYER",
+            listOf(Color(0xFF020C14), Color(0xFF0E7490), Color(0xFF059669), Color(0xFF155E75)),
+            Color(0xFF67E8F9)
+        )
         else -> Quad(
             "Mystery StepCard",
             "5 MASKED FOOTBALLERS • DECODE THE STATS",

@@ -218,6 +218,24 @@ val stepHubGameModes: List<StepHubGameMode> = listOf(
         accentTint = Color(0xFFFFD166)
     ),
     StepHubGameMode(
+        id = "step_radar",
+        seasonLabel = "DAILY & ARCADE • 8 GUESSES",
+        arenaBadge = "Daily Ready!",
+        title = "StepRadar",
+        stageSubtitle = "Lock onto hidden footballers with 5 radar clues & Scout Pings",
+        progressFraction = 0.14f,
+        ctaLabel = "Launch Radar",
+        prizeLabel = "Master Scout",
+        prizeValue = "+75 Coins",
+        gradientColors = listOf(
+            Color(0xFF020C14),
+            Color(0xFF0E7490),
+            Color(0xFF059669),
+            Color(0xFF155E75)
+        ),
+        accentTint = Color(0xFF67E8F9)
+    ),
+    StepHubGameMode(
         id = "step_packs",
         seasonLabel = "STEPCARDS • PACKS & BINDER",
         arenaBadge = "Collect",
@@ -334,6 +352,7 @@ fun StepHubScreen(
     onOpenStepHigherLower: () -> Unit = {},
     onOpenStepMystery: () -> Unit = {},
     onOpenStepShootout: () -> Unit = {},
+    onOpenStepRadar: () -> Unit = {},
     onOpenDailyMatch: () -> Unit = {},
     onClaimDailyObjective: (DailyObjectiveProgressView) -> Unit = {},
     onClaimDailyBonusPack: () -> Unit = {},
@@ -422,6 +441,15 @@ fun StepHubScreen(
                     stageSubtitle = "Aim at 12 difficulty spots • 5s rapid prompts • Sudden Death",
                     progressFraction = (stepCardState.shootoutWins / 10f).coerceIn(0.14f, 1f)
                 )
+                "step_radar" -> {
+                    val dailyDone = stepCardState.radarLastDailyDate == dailyState.date && dailyState.date.isNotBlank()
+                    mode.copy(
+                        seasonLabel = "${stepCardState.radarWins} TARGETS LOCKED • ${stepCardState.radarDailyStreak}D STREAK",
+                        arenaBadge = if (dailyDone) "Arcade Open" else "Daily Ready!",
+                        stageSubtitle = "5 radar columns, former-club clues & live narrowing range counter",
+                        progressFraction = (stepCardState.radarWins / 12f).coerceIn(0.14f, 1f)
+                    )
+                }
                 else -> mode
             }
         }
@@ -581,6 +609,7 @@ fun StepHubScreen(
                                 "step_higher_lower" -> onOpenStepHigherLower()
                                 "step_mystery" -> onOpenStepMystery()
                                 "step_shootout" -> onOpenStepShootout()
+                                "step_radar" -> onOpenStepRadar()
                             }
                         },
                         onClaimObjective = onClaimDailyObjective,
@@ -643,6 +672,7 @@ fun StepHubScreen(
                                 "step_higher_lower" -> onOpenStepHigherLower()
                                 "step_mystery" -> onOpenStepMystery()
                                 "step_shootout" -> onOpenStepShootout()
+                                "step_radar" -> onOpenStepRadar()
                                 else -> previewingMode = mode
                             }
                         }

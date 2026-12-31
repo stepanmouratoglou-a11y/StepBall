@@ -132,6 +132,7 @@ import com.stepan.stepball.ui.screens.StepHubLeaderboardScreen
 import com.stepan.stepball.ui.screens.StepHubScreen
 import com.stepan.stepball.ui.screens.StepMysteryCardScreen
 import com.stepan.stepball.ui.screens.StepPacksScreen
+import com.stepan.stepball.ui.screens.StepRadarScreen
 import com.stepan.stepball.ui.screens.StepShootoutScreen
 import com.stepan.stepball.ui.screens.TikiTakaScreen
 import com.stepan.stepball.ui.screens.Top5Screen
@@ -1222,6 +1223,52 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onBackClick = { activeStepCardMode = null }
                                 )
+                                "step_radar" -> StepRadarScreen(
+                                    catalog = stepCardCatalog,
+                                    ownedCardIds = stepCardState.unlockedCardIds.toSet(),
+                                    userCoins = userStats.coins,
+                                    todayDateStr = stepHubDailyState.date,
+                                    dailyCompletedToday = stepCardState.radarLastDailyDate == stepHubDailyState.date && stepHubDailyState.date.isNotBlank(),
+                                    dailyWonToday = stepCardState.radarLastDailyWon,
+                                    dailyGuessesToday = stepCardState.radarLastDailyGuesses,
+                                    radarWins = stepCardState.radarWins,
+                                    radarDailyStreak = stepCardState.radarDailyStreak,
+                                    onSpendCoinsForPing = { cost ->
+                                        statsRepository.spendCoins(cost, uid = currentUid)
+                                    },
+                                    onRoundFinished = { isDaily, won, guessCount, xpEarned, coinsEarned ->
+                                        stepCardRepository.recordRadarResult(
+                                            isDaily = isDaily,
+                                            dateStr = stepHubDailyState.date,
+                                            won = won,
+                                            guessCount = guessCount
+                                        )
+                                        if (won) confettiTrigger += 1
+                                        val (boostedXp, _) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, "step_radar", xpEarned)
+                                        val baseCrowns = when {
+                                            !won -> 25
+                                            guessCount <= 3 -> 75
+                                            guessCount <= 5 -> 55
+                                            else -> 40
+                                        }
+                                        awardStepHubCrowns(
+                                            baseReward = baseCrowns,
+                                            wrongAnswers = if (won) (guessCount - 1).coerceAtLeast(0) else 3,
+                                            wonMatch = won
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_radar",
+                                                correctAnswers = if (won) 1 else 0,
+                                                totalQuestions = 1,
+                                                xpEarned = boostedXp,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = { activeStepCardMode = null }
+                                )
                                 else -> {
                                     activeStepCardMode = null
                                 }
@@ -1687,6 +1734,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenStepHigherLower = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_higher_lower" },
                                     onOpenStepMystery = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_mystery" },
                                     onOpenStepShootout = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_shootout" },
+                                    onOpenStepRadar = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_radar" },
                                     onOpenDailyMatch = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_daily_match" },
                                     onClaimDailyObjective = { obj ->
                                         if (stepHubDailyRepository.markObjectiveClaimed(obj.spec.type.id)) {

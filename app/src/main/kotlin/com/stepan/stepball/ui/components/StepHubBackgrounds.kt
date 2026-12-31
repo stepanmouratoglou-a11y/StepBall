@@ -655,3 +655,125 @@ fun StepShootoutFloodlightBackground(
         }
     }
 }
+
+/**
+ * 8. StepRadar — Tactical Sonar & Deep Radar Slate (Deep Marine Obsidian + Rotating Cyan/Emerald
+ * Radar Sweep Beam + Concentric Range Rings + Target Crosshairs).
+ */
+@Composable
+fun StepRadarSonarBackground(
+    isLockedOn: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val infinite = rememberInfiniteTransition(label = "radar_sonar_bg")
+    val sweepAngle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "radar_sweep"
+    )
+    val pingPulse by infinite.animateFloat(
+        initialValue = 0.2f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "radar_ping_pulse"
+    )
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val radarCenter = Offset(w * 0.5f, h * 0.22f)
+
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = if (isLockedOn) {
+                    listOf(
+                        Color(0xFF03191A),
+                        Color(0xFF052E2B),
+                        Color(0xFF06232E),
+                        Color(0xFF021118)
+                    )
+                } else {
+                    listOf(
+                        Color(0xFF020C14),
+                        Color(0xFF051C28),
+                        Color(0xFF082838),
+                        Color(0xFF03121C)
+                    )
+                }
+            )
+        )
+
+        val radarAccent = if (isLockedOn) Color(0xFF34D399) else Color(0xFF22D3EE)
+
+        // Concentric radar range rings
+        val ringStroke = Stroke(width = 1.dp.toPx())
+        for (i in 1..5) {
+            drawCircle(
+                color = radarAccent.copy(alpha = (0.14f - i * 0.018f).coerceAtLeast(0.03f)),
+                radius = w * (0.18f * i),
+                center = radarCenter,
+                style = ringStroke
+            )
+        }
+
+        // Expanding sonar ping ripple
+        drawCircle(
+            color = radarAccent.copy(alpha = (1f - pingPulse) * 0.22f),
+            radius = w * (0.12f + pingPulse * 0.72f),
+            center = radarCenter,
+            style = Stroke(width = 1.6.dp.toPx())
+        )
+
+        // Subtle tactical crosshairs through radar center
+        drawLine(
+            color = radarAccent.copy(alpha = 0.07f),
+            start = Offset(0f, radarCenter.y),
+            end = Offset(w, radarCenter.y),
+            strokeWidth = 1.dp.toPx()
+        )
+        drawLine(
+            color = radarAccent.copy(alpha = 0.07f),
+            start = Offset(radarCenter.x, 0f),
+            end = Offset(radarCenter.x, h * 0.65f),
+            strokeWidth = 1.dp.toPx()
+        )
+
+        // Rotating radar sweep sector
+        rotate(degrees = sweepAngle, pivot = radarCenter) {
+            drawArc(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        radarAccent.copy(alpha = 0.26f),
+                        radarAccent.copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    center = radarCenter,
+                    radius = w * 0.85f
+                ),
+                startAngle = -52f,
+                sweepAngle = 52f,
+                useCenter = true,
+                topLeft = Offset(radarCenter.x - w * 0.85f, radarCenter.y - w * 0.85f),
+                size = Size(w * 1.7f, w * 1.7f)
+            )
+        }
+
+        // Ambient emerald glow at bottom
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF10B981).copy(alpha = 0.14f), Color.Transparent),
+                center = Offset(w * 0.5f, h * 0.94f),
+                radius = w * 0.78f
+            ),
+            radius = w * 0.78f,
+            center = Offset(w * 0.5f, h * 0.94f)
+        )
+    }
+}
