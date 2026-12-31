@@ -1,5 +1,7 @@
 package com.stepan.stepball.model
 
+import android.content.Context
+import org.json.JSONObject
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.random.Random
@@ -22,8 +24,8 @@ enum class RadarMode(val label: String) {
 }
 
 enum class RadarPoolFilter(val label: String, val minOvr: Int) {
-    ALL_STARS("Stars (77+)", 77),
-    FULL_POOL("Full Pool", 0)
+    ALL_STARS("Famous Stars", 77),
+    FULL_POOL("All Players", 0)
 }
 
 enum class RadarPingType(val title: String) {
@@ -69,10 +71,282 @@ data class RadarConstraintSummary(
     val maxOvr: Int = 99
 )
 
+data class RadarMasterEntry(
+    val name: String,
+    val nationalities: List<String>,
+    val primaryNationality: String? = null,
+    val currentClub: String,
+    val clubs: List<String>,
+    val position: String,
+    val trophies: List<String> = emptyList()
+)
+
+data class RadarLoadedDatabase(
+    val unifiedPool: List<StepCard>,
+    val clubHistoryIndex: Map<String, Set<String>>,
+    val fullNameAliases: Map<Int, String> = emptyMap()
+)
+
 object StepRadarEngine {
     const val MAX_GUESSES = 8
     const val FREE_PING_AFTER_GUESS = 4
     const val PAID_PING_COST_COINS = 25
+
+    @Volatile
+    private var cachedDb: RadarLoadedDatabase? = null
+
+    /**
+     * Loads and caches the unified StepRadar database once in memory:
+     * - All real StepCards (`stepcards.json`) enriched with full names from `players_master.json`
+     * - All additional active players with `currentClub` from `players_master.json` (Bellingham,
+     *   Mbappé, Kane, Serie A, Bundesliga, Ligue 1, etc.) with inferred League & realistic OVR
+     * - Full 8,600+ player club transfer history index for Yellow "EX" former-club clues.
+     */
+    fun loadUnifiedDatabase(
+        context: Context,
+        stepCards: List<StepCard>
+    ): RadarLoadedDatabase {
+        cachedDb?.let { if (it.unifiedPool.size >= stepCards.size) return it }
+        val rawMaster = runCatching {
+            context.assets.open("players_master.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrNull()
+        val built = buildUnifiedDatabaseFromJson(stepCards, rawMaster)
+        cachedDb = built
+        return built
+    }
+
+    fun buildUnifiedDatabaseFromJson(
+        stepCards: List<StepCard>,
+        rawMasterJson: String?
+    ): RadarLoadedDatabase {
+        if (rawMasterJson.isNullOrBlank()) {
+            return RadarLoadedDatabase(
+                unifiedPool = stepCards,
+                clubHistoryIndex = emptyMap(),
+                fullNameAliases = emptyMap()
+            )
+        }
+
+        val parsedEntries = ArrayList<RadarMasterEntry>(9000)
+        runCatching {
+            val root = JSONObject(rawMasterJson)
+            val arr = root.optJSONArray("players") ?: return@runCatching
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val name = obj.optString("name", "").trim()
+                if (name.isBlank()) continue
+
+                val clubsArr = obj.optJSONArray("clubs")
+                val clubs = ArrayList<String>(clubsArr?.length() ?: 0)
+                if (clubsArr != null) {
+                    for (j in 0 until clubsArr.length()) {
+                        val c = clubsArr.optString(j, "").trim()
+                        if (c.isNotBlank()) clubs.add(c)
+                    }
+                }
+                val currentClub = obj.optString("currentClub", "").trim()
+                if (currentClub.isNotBlank() && currentClub !in clubs) {
+                    clubs.add(currentClub)
+                }
+
+                val natArr = obj.optJSONArray("nationalities")
+                val nats = ArrayList<String>(natArr?.length() ?: 0)
+                if (natArr != null) {
+                    for (j in 0 until natArr.length()) {
+                        val n = natArr.optString(j, "").trim()
+                        if (n.isNotBlank()) nats.add(n)
+                    }
+                }
+                val primaryNat = obj.optString("primaryNationality", "").trim().takeIf { it.isNotBlank() }
+                val trophyArr = obj.optJSONArray("trophies")
+                val trophies = ArrayList<String>(trophyArr?.length() ?: 0)
+                if (trophyArr != null) {
+                    for (j in 0 until trophyArr.length()) {
+                        val t = trophyArr.optString(j, "").trim()
+                        if (t.isNotBlank()) trophies.add(t)
+                    }
+                }
+                val pos = obj.optString("position", "MID").trim().uppercase()
+                    .takeIf { it in setOf("GK", "DEF", "MID", "FWD") } ?: "MID"
+
+                parsedEntries.add(
+                    RadarMasterEntry(
+                        name = name,
+                        nationalities = nats,
+                        primaryNationality = primaryNat,
+                        currentClub = currentClub,
+                        clubs = clubs,
+                        position = pos,
+                        trophies = trophies
+                    )
+                )
+            }
+        }
+        return buildUnifiedDatabaseFromEntries(stepCards, parsedEntries)
+    }
+
+    fun buildUnifiedDatabaseFromEntries(
+        stepCards: List<StepCard>,
+        masterEntries: List<RadarMasterEntry>
+    ): RadarLoadedDatabase {
+        if (masterEntries.isEmpty()) {
+            return RadarLoadedDatabase(
+                unifiedPool = stepCards,
+                clubHistoryIndex = emptyMap(),
+                fullNameAliases = emptyMap()
+            )
+        }
+
+        val clubHistory = HashMap<String, MutableSet<String>>(masterEntries.size * 2)
+        val fullNameByAbbrevClub = HashMap<String, String>()
+        val fullNameByAbbrev = HashMap<String, String>()
+        val activeMasterRows = ArrayList<RadarMasterEntry>(800)
+
+        masterEntries.forEach { entry ->
+            val canonClubs = entry.clubs.mapTo(HashSet()) { canonicalClub(it) }
+            if (entry.currentClub.isNotBlank()) {
+                canonClubs.add(canonicalClub(entry.currentClub))
+            }
+            val fullKey = normalizeText(entry.name)
+            if (fullKey.isNotBlank() && canonClubs.isNotEmpty()) {
+                clubHistory.getOrPut(fullKey) { HashSet() }.addAll(canonClubs)
+                val parts = fullKey.split(" ").filter { it.isNotBlank() }
+                if (parts.size >= 2 && parts.first().length > 1) {
+                    val abbrev = "${parts.first().first()} ${parts.last()}"
+                    clubHistory.getOrPut(abbrev) { HashSet() }.addAll(canonClubs)
+                    fullNameByAbbrev.putIfAbsent(abbrev, entry.name)
+                    if (entry.currentClub.isNotBlank()) {
+                        fullNameByAbbrevClub["$abbrev|${canonicalClub(entry.currentClub)}"] = entry.name
+                    }
+                    canonClubs.forEach { cc ->
+                        fullNameByAbbrevClub.putIfAbsent("$abbrev|$cc", entry.name)
+                    }
+                }
+            }
+            if (entry.currentClub.isNotBlank()) {
+                activeMasterRows.add(entry)
+            }
+        }
+
+        // 1. Enrich StepCards with full-name aliases where StepCard uses an abbreviated initial ("B. Saka")
+        val aliases = HashMap<Int, String>()
+        val seenKeys = HashSet<String>(stepCards.size * 2)
+        val merged = ArrayList<StepCard>(stepCards.size + activeMasterRows.size)
+
+        stepCards.forEach { card ->
+            val normName = normalizeText(card.name)
+            val clubCanon = canonicalClub(card.club)
+            seenKeys.add(normName)
+            seenKeys.add("$normName|$clubCanon")
+            val parts = normName.split(" ").filter { it.isNotBlank() }
+            if (parts.size >= 2) {
+                val abbrev = "${parts.first().first()} ${parts.last()}"
+                seenKeys.add("$abbrev|$clubCanon")
+                if (parts.first().length == 1) {
+                    val full = fullNameByAbbrevClub["$abbrev|$clubCanon"] ?: fullNameByAbbrev[abbrev]
+                    if (full != null) {
+                        aliases[card.id] = full
+                        seenKeys.add(normalizeText(full))
+                        seenKeys.add("${normalizeText(full)}|$clubCanon")
+                    }
+                }
+            }
+            merged.add(card)
+        }
+
+        // 2. Append all active players from players_master.json not already in stepcards.json
+        var syntheticId = 1_000_000
+        activeMasterRows.forEach { row ->
+            val normFull = normalizeText(row.name)
+            val clubCanon = canonicalClub(row.currentClub)
+            val parts = normFull.split(" ").filter { it.isNotBlank() }
+            val abbrev = if (parts.size >= 2) "${parts.first().first()} ${parts.last()}" else normFull
+            if (normFull in seenKeys || "$normFull|$clubCanon" in seenKeys || "$abbrev|$clubCanon" in seenKeys) {
+                return@forEach
+            }
+            val league = inferLeagueFromClub(row.currentClub) ?: return@forEach
+            val primaryNation = pickPrimaryNationality(row.primaryNationality, row.nationalities)
+            val ovr = estimateMasterOvr(row.currentClub, league, row.trophies, row.name)
+            val rarity = when {
+                ovr >= 88 -> StepCardRarity.STEP_LEGEND
+                ovr >= 83 -> StepCardRarity.ALL_STAR
+                ovr >= 78 -> StepCardRarity.CAPTAIN
+                ovr >= 74 -> StepCardRarity.FIRST_TEAM
+                else -> StepCardRarity.ACADEMY
+            }
+            val baseStat = (ovr - 4).coerceIn(58, 92)
+            val stats = when (row.position) {
+                "GK" -> StepCardStats(48, 55, 60, (ovr + 6).coerceAtMost(95), (ovr + 3).coerceAtMost(92), ovr)
+                "DEF" -> StepCardStats(55, 68, 72, (ovr + 5).coerceAtMost(95), (ovr + 4).coerceAtMost(94), ovr)
+                "MID" -> StepCardStats(baseStat, (ovr + 5).coerceAtMost(95), (ovr + 4).coerceAtMost(95), (ovr - 8).coerceAtLeast(58), baseStat, ovr)
+                else -> StepCardStats((ovr + 6).coerceAtMost(96), baseStat, (ovr + 4).coerceAtMost(95), 54, baseStat, ovr)
+            }
+            val shortName = if (row.name.length <= 16) row.name else {
+                val p = row.name.split(" ").filter { it.isNotBlank() }
+                if (p.size >= 2) "${p.first().first()}. ${p.last()}" else row.name.take(16)
+            }
+            seenKeys.add(normFull)
+            seenKeys.add("$normFull|$clubCanon")
+            merged.add(
+                StepCard(
+                    id = syntheticId++,
+                    name = row.name,
+                    shortName = shortName,
+                    nationality = primaryNation,
+                    age = 26,
+                    club = row.currentClub,
+                    league = league,
+                    position = row.position,
+                    shirtNumber = null,
+                    ovr = ovr,
+                    rarity = rarity,
+                    stats = stats
+                )
+            )
+        }
+
+        return RadarLoadedDatabase(
+            unifiedPool = merged,
+            clubHistoryIndex = clubHistory,
+            fullNameAliases = aliases
+        )
+    }
+
+    /**
+     * Resolves a footballer's FIFA sporting nationality.
+     * `players_master.json` stores `primaryNationality` (verified via Wikidata senior national
+     * team / P1532, API-Football StepCards, and curated pools) and places it first in `nationalities`.
+     * Never applies an arbitrary European-passport priority over South American / African nations.
+     */
+    private fun pickPrimaryNationality(primaryNationality: String?, nats: List<String>): String {
+        if (!primaryNationality.isNullOrBlank()) return primaryNationality.trim()
+        return nats.firstOrNull { it.isNotBlank() }?.trim() ?: "Unknown"
+    }
+
+    private fun inferLeagueFromClub(club: String): String? {
+        val c = canonicalClub(club)
+        return CLUB_TO_LEAGUE[c]
+    }
+
+    private fun estimateMasterOvr(
+        club: String,
+        league: String,
+        trophies: List<String>,
+        name: String
+    ): Int {
+        val n = normalizeText(name)
+        ELITE_OVR_OVERRIDES[n]?.let { return it }
+        val c = canonicalClub(club)
+        var base = when {
+            c in ELITE_CLUBS -> 81
+            league in setOf("Premier League", "La Liga", "Serie A", "Bundesliga", "Ligue 1") -> 76
+            else -> 74
+        }
+        if (trophies.any { it.contains("Ballon", ignoreCase = true) }) base += 7
+        else if (trophies.any { it.contains("World Cup", ignoreCase = true) || it.contains("Champions League", ignoreCase = true) }) base += 4
+        else if (trophies.isNotEmpty()) base += 2
+        return base.coerceIn(72, 91)
+    }
 
     fun normalizeText(raw: String): String {
         val decomposed = Normalizer.normalize(raw.trim().lowercase(), Normalizer.Form.NFD)
@@ -107,6 +381,11 @@ object StepRadarEngine {
         "serie a" -> "Serie A"
         "bundesliga" -> "Buli"
         "ligue 1" -> "Ligue 1"
+        "eredivisie" -> "Erediv."
+        "liga portugal" -> "Liga PT"
+        "süper lig", "super lig" -> "Süper L"
+        "mls" -> "MLS"
+        "saudi pro league" -> "SPL"
         "champions league" -> "UCL"
         else -> league.take(7)
     }
@@ -347,17 +626,38 @@ object StepRadarEngine {
         return null
     }
 
-    fun poolForFilter(catalog: List<StepCard>, filter: RadarPoolFilter): List<StepCard> {
-        val filtered = catalog.filter { it.ovr >= filter.minOvr }
-        return if (filtered.size >= 25) filtered else catalog
+    fun isFamousTarget(
+        card: StepCard,
+        fullNameAliases: Map<Int, String> = emptyMap()
+    ): Boolean {
+        val normName = normalizeText(card.name)
+        val normAlias = fullNameAliases[card.id]?.let { normalizeText(it) }.orEmpty()
+        return normName in FAMOUS_TARGET_NAMES || (normAlias.isNotBlank() && normAlias in FAMOUS_TARGET_NAMES)
+    }
+
+    fun poolForFilter(
+        catalog: List<StepCard>,
+        filter: RadarPoolFilter,
+        fullNameAliases: Map<Int, String> = emptyMap()
+    ): List<StepCard> {
+        if (filter == RadarPoolFilter.FULL_POOL) return catalog
+        val famous = catalog.filter { isFamousTarget(it, fullNameAliases) }
+        if (famous.size >= 25) return famous
+        val highOvr = catalog.filter { it.ovr >= filter.minOvr }
+        return if (highOvr.size >= 25) highOvr else catalog
     }
 
     /**
-     * Deterministic Daily Radar target from recognizable stars (78+ OVR) so every player gets
-     * the exact same footballer each day with zero backend setup.
+     * Deterministic Daily Radar target from verified household-name stars so every player gets
+     * a recognizable footballer each day with zero backend setup.
      */
-    fun pickDailyTarget(catalog: List<StepCard>, dateStr: String): StepCard {
-        val stars = catalog.filter { it.ovr >= 78 }.sortedBy { it.id }
+    fun pickDailyTarget(
+        catalog: List<StepCard>,
+        dateStr: String,
+        fullNameAliases: Map<Int, String> = emptyMap()
+    ): StepCard {
+        val famous = catalog.filter { isFamousTarget(it, fullNameAliases) }.sortedBy { it.id }
+        val stars = famous.ifEmpty { catalog.filter { it.ovr >= 78 }.sortedBy { it.id } }
         val pool = stars.ifEmpty { catalog.sortedBy { it.id } }
         val seed = "StepRadar::Daily::$dateStr".fold(1125899906842597L) { acc, ch ->
             acc * 31L + ch.code.toLong()
@@ -370,9 +670,10 @@ object StepRadarEngine {
         catalog: List<StepCard>,
         filter: RadarPoolFilter,
         excludeIds: Set<Int> = emptySet(),
+        fullNameAliases: Map<Int, String> = emptyMap(),
         random: Random = Random(System.nanoTime())
     ): StepCard {
-        val base = poolForFilter(catalog, filter)
+        val base = poolForFilter(catalog, filter, fullNameAliases)
         val candidates = base.filterNot { it.id in excludeIds }.ifEmpty { base }
         return candidates[random.nextInt(candidates.size)]
     }
@@ -381,22 +682,32 @@ object StepRadarEngine {
         pool: List<StepCard>,
         query: String,
         alreadyGuessedIds: Set<Int>,
+        fullNameAliases: Map<Int, String> = emptyMap(),
         limit: Int = 8
     ): List<StepCard> {
         val q = normalizeText(query)
         if (q.length < 2) return emptyList()
+        val qTokens = q.split(" ").filter { it.isNotBlank() }
         return pool
             .asSequence()
             .filter { it.id !in alreadyGuessedIds }
             .mapNotNull { card ->
                 val nName = normalizeText(card.name)
                 val nShort = normalizeText(card.shortName)
+                val nAlias = fullNameAliases[card.id]?.let { normalizeText(it) }.orEmpty()
                 val nClub = normalizeText(card.club)
                 val nNat = normalizeText(card.nationality)
+                val nameTokens = (nName.split(" ") + nAlias.split(" ")).filter { it.isNotBlank() }
+                val matchesAbbrevQuery = qTokens.size >= 2 &&
+                    nameTokens.size >= 2 &&
+                    nName.startsWith("${qTokens.first().first()} ") &&
+                    nameTokens.any { it.startsWith(qTokens.last()) }
+
                 val score = when {
-                    nName.startsWith(q) || nShort.startsWith(q) -> 4
-                    nName.split(" ").any { it.startsWith(q) } -> 3
-                    nName.contains(q) || nShort.contains(q) -> 2
+                    nName.startsWith(q) || nShort.startsWith(q) || (nAlias.isNotBlank() && nAlias.startsWith(q)) -> 5
+                    nameTokens.any { it.startsWith(q) } || matchesAbbrevQuery -> 4
+                    qTokens.size >= 2 && qTokens.all { tok -> nameTokens.any { it.startsWith(tok) } } -> 4
+                    nName.contains(q) || nShort.contains(q) || (nAlias.isNotBlank() && nAlias.contains(q)) -> 3
                     nClub.contains(q) || nNat.contains(q) -> 1
                     else -> 0
                 }
@@ -496,7 +807,138 @@ object StepRadarEngine {
         "borussia dortmund" to "bor dortmund",
         "bor dortmund" to "bor dortmund",
         "inter milan" to "inter",
-        "fc internazionale milano" to "inter"
+        "fc internazionale milano" to "inter",
+        "ac milan" to "ac milan",
+        "juventus fc" to "juventus",
+        "ssc napoli" to "napoli",
+        "as roma" to "as roma",
+        "ss lazio" to "lazio",
+        "atalanta bc" to "atalanta",
+        "bayer leverkusen" to "bayer leverkusen",
+        "rb leipzig" to "rb leipzig",
+        "olympique de marseille" to "marseille",
+        "olympique lyonnais" to "olympique lyon",
+        "as monaco" to "monaco",
+        "sporting cp" to "sporting cp",
+        "fc porto" to "fc porto",
+        "sl benfica" to "benfica",
+        "psv eindhoven" to "psv eindhoven",
+        "afc ajax" to "ajax"
+    )
+
+    private val ELITE_CLUBS: Set<String> = setOf(
+        "real madrid", "barcelona", "atletico madrid",
+        "man city", "arsenal", "liverpool", "chelsea", "man utd", "tottenham", "newcastle", "aston villa",
+        "bayern munich", "bor dortmund", "bayer leverkusen", "rb leipzig",
+        "inter", "ac milan", "juventus", "napoli", "as roma", "atalanta",
+        "paris sg", "monaco", "marseille", "olympique lyon"
+    )
+
+    private val ELITE_OVR_OVERRIDES: Map<String, Int> = mapOf(
+        "kylian mbappe" to 91,
+        "jude bellingham" to 90,
+        "vinicius junior" to 90,
+        "harry kane" to 90,
+        "mohamed salah" to 89,
+        "rodri" to 90,
+        "erling haaland" to 90,
+        "lautaro martinez" to 88,
+        "jamal musiala" to 88,
+        "federico valverde" to 88,
+        "florian wirtz" to 88,
+        "phil foden" to 87,
+        "martin odegaard" to 87,
+        "antoine griezmann" to 87,
+        "thibaut courtois" to 89,
+        "gianluigi donnarumma" to 88,
+        "achraf hakimi" to 86,
+        "ousmane dembele" to 87,
+        "khvicha kvaratskhelia" to 86,
+        "rafael leao" to 86,
+        "theo hernandez" to 86,
+        "nicolo barella" to 87,
+        "alessandro bastoni" to 87,
+        "joshua kimmich" to 87,
+        "michael olise" to 85,
+        "lionel messi" to 88,
+        "cristiano ronaldo" to 86
+    )
+
+    // Curated household-name footballers so Daily Radar & Famous Stars mode always feature well-known targets
+    private val FAMOUS_TARGET_NAMES: Set<String> = setOf(
+        "kylian mbappe", "jude bellingham", "vinicius junior", "erling haaland", "e haaland",
+        "lamine yamal", "raphinha", "pedri", "bukayo saka", "b saka", "cole palmer", "c palmer",
+        "alexander isak", "a isak", "bruno fernandes", "florian wirtz", "f wirtz", "harry kane",
+        "virgil van dijk", "v van dijk", "declan rice", "d rice", "martin odegaard", "m odegaard",
+        "william saliba", "w saliba", "julian alvarez", "j alvarez", "robert lewandowski", "r lewandowski",
+        "dani olmo", "nico williams", "jamal musiala", "lautaro martinez", "rodri", "phil foden", "p foden",
+        "antoine griezmann", "thibaut courtois", "alisson becker", "emiliano martinez", "e martinez",
+        "jan oblak", "j oblak", "achraf hakimi", "ousmane dembele", "rafael leao", "theo hernandez",
+        "nicolo barella", "alessandro bastoni", "joshua kimmich", "frenkie de jong", "f de jong",
+        "josko gvardiol", "j gvardiol", "alexis mac allister", "a mac allister",
+        "dominik szoboszlai", "d szoboszlai", "moises caicedo", "m caicedo", "marcus rashford", "m rashford",
+        "jack grealish", "j grealish", "ollie watkins", "o watkins", "jarrod bowen", "j bowen",
+        "enzo fernandez", "e fernandez", "cody gakpo", "c gakpo", "jeremy doku", "j doku",
+        "jules kounde", "j kounde", "james maddison", "j maddison", "eberechi eze", "e eze",
+        "mateo kovacic", "m kovacic", "ferran torres", "unai simon", "jordan pickford", "j pickford",
+        "bruno guimaraes", "ryan gravenberch", "r gravenberch", "dejan kulusevski", "d kulusevski",
+        "pedro porro", "lisandro martinez", "l martinez", "marco asensio", "rodrigo de paul", "r de paul",
+        "omar marmoush", "bryan mbeumo", "b mbeumo", "federico valverde", "gianluigi donnarumma",
+        "bernardo silva", "kevin de bruyne", "trent alexander arnold", "heung min son", "son heung min",
+        "ruben dias", "gabriel magalhaes", "kai havertz", "gabriel martinelli", "gavi", "pau cubarsi",
+        "rodrygo", "eduardo camavinga", "aurelien tchouameni", "antonio rudiger", "khvicha kvaratskhelia",
+        "vitinha", "bradley barcola", "michael olise", "dayot upamecano", "alphonso davies",
+        "serhou guirassy", "victor osimhen", "viktor gyokeres", "darwin nunez", "luis diaz", "diogo jota",
+        "christian pulisic", "kenan yildiz", "dusan vlahovic", "paulo dybala", "romelu lukaku",
+        "scott mctominay", "hakan calhanoglu", "marcus thuram", "federico dimarco", "matheus cunha",
+        "iago aspas", "youri tielemans", "y tielemans", "diogo dalot", "marcos alonso", "bernd leno", "b leno",
+        "nick pope", "n pope", "marc guehi", "m guehi", "alexis sanchez", "brahim diaz", "joao pedro",
+        "amad diallo", "a diallo", "destiny udogie", "d udogie", "lucas digne", "l digne", "morgan rogers", "m rogers",
+        "justin kluivert", "j kluivert", "antoine semenyo", "a semenyo", "nicolas pepe", "n pepe",
+        "gerard moreno", "alex baena", "angel correa", "a correa", "fermin", "savio", "anthony elanga", "a elanga"
+    )
+
+    private val CLUB_TO_LEAGUE: Map<String, String> = mapOf(
+        // Premier League
+        "arsenal" to "Premier League", "aston villa" to "Premier League", "bournemouth" to "Premier League",
+        "brentford" to "Premier League", "brighton" to "Premier League", "chelsea" to "Premier League",
+        "crystal palace" to "Premier League", "everton" to "Premier League", "fulham" to "Premier League",
+        "ipswich" to "Premier League", "leicester" to "Premier League", "liverpool" to "Premier League",
+        "man city" to "Premier League", "man utd" to "Premier League", "newcastle" to "Premier League",
+        "nottingham forest" to "Premier League", "southampton" to "Premier League", "tottenham" to "Premier League",
+        "west ham" to "Premier League", "wolves" to "Premier League", "sunderland" to "Premier League",
+        "leeds" to "Premier League", "burnley" to "Premier League",
+        // La Liga
+        "real madrid" to "La Liga", "barcelona" to "La Liga", "atletico madrid" to "La Liga",
+        "athletic club" to "La Liga", "villarreal" to "La Liga", "real betis" to "La Liga",
+        "real sociedad" to "La Liga", "sevilla" to "La Liga", "valencia" to "La Liga",
+        "celta vigo" to "La Liga", "girona" to "La Liga", "getafe" to "La Liga",
+        "osasuna" to "La Liga", "mallorca" to "La Liga", "rayo vallecano" to "La Liga",
+        "espanyol" to "La Liga", "alaves" to "La Liga", "las palmas" to "La Liga",
+        "leganes" to "La Liga", "real valladolid" to "La Liga",
+        // Bundesliga
+        "bayern munich" to "Bundesliga", "bor dortmund" to "Bundesliga", "bayer leverkusen" to "Bundesliga",
+        "rb leipzig" to "Bundesliga", "eintracht frankfurt" to "Bundesliga", "vfb stuttgart" to "Bundesliga",
+        "sc freiburg" to "Bundesliga", "vfl wolfsburg" to "Bundesliga", "werder bremen" to "Bundesliga",
+        "tsg hoffenheim" to "Bundesliga", "borussia monchengladbach" to "Bundesliga", "union berlin" to "Bundesliga",
+        "mainz 05" to "Bundesliga", "fc augsburg" to "Bundesliga",
+        // Serie A
+        "inter" to "Serie A", "ac milan" to "Serie A", "juventus" to "Serie A",
+        "napoli" to "Serie A", "as roma" to "Serie A", "lazio" to "Serie A",
+        "atalanta" to "Serie A", "fiorentina" to "Serie A", "bologna" to "Serie A",
+        "torino" to "Serie A", "udinese" to "Serie A", "genoa" to "Serie A",
+        "como" to "Serie A", "parma" to "Serie A", "cagliari" to "Serie A",
+        // Ligue 1
+        "paris sg" to "Ligue 1", "marseille" to "Ligue 1", "olympique lyon" to "Ligue 1",
+        "monaco" to "Ligue 1", "lille" to "Ligue 1", "losc lille" to "Ligue 1",
+        "ogc nice" to "Ligue 1", "lens" to "Ligue 1", "stade rennais" to "Ligue 1",
+        "strasbourg" to "Ligue 1", "fc nantes" to "Ligue 1", "toulouse" to "Ligue 1",
+        // Other Major Leagues
+        "ajax" to "Eredivisie", "psv eindhoven" to "Eredivisie", "feyenoord" to "Eredivisie",
+        "benfica" to "Liga Portugal", "fc porto" to "Liga Portugal", "sporting cp" to "Liga Portugal",
+        "galatasaray" to "Süper Lig", "fenerbahce" to "Süper Lig", "besiktas" to "Süper Lig",
+        "trabzonspor" to "Süper Lig", "inter miami" to "MLS", "al nassr" to "Saudi Pro League",
+        "al hilal" to "Saudi Pro League", "al ittihad" to "Saudi Pro League", "al ahli" to "Saudi Pro League"
     )
 
     private val SHORT_CLUB_LABELS: Map<String, String> = mapOf(
@@ -534,7 +976,8 @@ object StepRadarEngine {
         "slovenia" to "Europe", "hungary" to "Europe", "romania" to "Europe",
         "bulgaria" to "Europe", "greece" to "Europe", "turkey" to "Europe",
         "turkiye" to "Europe", "ukraine" to "Europe", "finland" to "Europe",
-        "iceland" to "Europe", "bosnia and herzegovina" to "Europe", "montenegro" to "Europe",
+        "iceland" to "Europe", "bosnia and herzegovina" to "Europe", "bosnia herzegovina" to "Europe",
+        "montenegro" to "Europe",
         "albania" to "Europe", "kosovo" to "Europe", "north macedonia" to "Europe",
         "georgia" to "Europe", "armenia" to "Europe", "luxembourg" to "Europe",
         "israel" to "Europe", "cyprus" to "Europe", "russia" to "Europe",
@@ -548,16 +991,20 @@ object StepRadarEngine {
         "nigeria" to "Africa", "ghana" to "Africa", "cameroon" to "Africa",
         "cote d ivoire" to "Africa", "ivory coast" to "Africa", "algeria" to "Africa",
         "tunisia" to "Africa", "mali" to "Africa", "burkina faso" to "Africa",
-        "guinea" to "Africa", "congo dr" to "Africa", "dr congo" to "Africa",
+        "guinea" to "Africa", "congo dr" to "Africa", "dr congo" to "Africa", "congo" to "Africa",
         "south africa" to "Africa", "gabon" to "Africa", "zambia" to "Africa",
         "zimbabwe" to "Africa", "angola" to "Africa", "mozambique" to "Africa",
         "gambia" to "Africa", "guinea bissau" to "Africa", "cape verde" to "Africa",
         "togo" to "Africa", "benin" to "Africa", "kenya" to "Africa",
+        "sierra leone" to "Africa", "liberia" to "Africa", "equatorial guinea" to "Africa",
+        "comoros" to "Africa", "madagascar" to "Africa", "mauritania" to "Africa", "burundi" to "Africa",
         // North & Central America
         "usa" to "North America", "united states" to "North America", "canada" to "North America",
         "mexico" to "North America", "jamaica" to "North America", "costa rica" to "North America",
         "panama" to "North America", "honduras" to "North America", "trinidad and tobago" to "North America",
         "dominican republic" to "North America", "suriname" to "North America",
+        "haiti" to "North America", "curacao" to "North America", "martinique" to "North America",
+        "guadeloupe" to "North America", "guyana" to "North America",
         // Asia
         "japan" to "Asia", "south korea" to "Asia", "korea republic" to "Asia",
         "iran" to "Asia", "saudi arabia" to "Asia", "qatar" to "Asia",

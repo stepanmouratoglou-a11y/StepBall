@@ -3,6 +3,7 @@ package com.stepan.stepball
 import com.stepan.stepball.data.StepCardRepository
 import com.stepan.stepball.model.GridPlayer
 import com.stepan.stepball.model.RadarArrow
+import com.stepan.stepball.model.RadarMasterEntry
 import com.stepan.stepball.model.RadarTileStatus
 import com.stepan.stepball.model.StepCard
 import com.stepan.stepball.model.StepCardCollectionState
@@ -124,5 +125,43 @@ class StepRadarTest {
         assertEquals("2026-12-31", restored.radarLastDailyDate)
         assertTrue(restored.radarLastDailyWon)
         assertEquals(3, restored.radarLastDailyGuesses)
+    }
+
+    @Test
+    fun unifiedDatabaseMergesMasterPlayersAndMatchesFullNameAliases() {
+        val sakaCard = card(1460, "B. Saka", "England", "Arsenal", "Premier League", "FWD", 86)
+        val entries = listOf(
+            RadarMasterEntry("Bukayo Saka", listOf("England"), "England", "Arsenal", listOf("Arsenal"), "FWD"),
+            RadarMasterEntry("Jude Bellingham", listOf("England", "Ireland"), "England", "Real Madrid", listOf("Birmingham", "Bor. Dortmund", "Real Madrid"), "MID", listOf("Champions League")),
+            RadarMasterEntry("Kylian Mbappé", listOf("France", "Cameroon"), "France", "Real Madrid", listOf("Monaco", "Paris SG", "Real Madrid"), "FWD", listOf("World Cup")),
+            RadarMasterEntry("Paulo Dybala", listOf("Argentina", "Italy"), "Argentina", "AS Roma", listOf("Juventus", "AS Roma"), "FWD", listOf("World Cup"))
+        )
+
+        val db = StepRadarEngine.buildUnifiedDatabaseFromEntries(listOf(sakaCard), entries)
+        assertEquals(4, db.unifiedPool.size)
+        assertEquals("Bukayo Saka", db.fullNameAliases[1460])
+
+        val dybalaSearch = StepRadarEngine.searchPlayers(db.unifiedPool, "Dybala", emptySet(), db.fullNameAliases)
+        assertEquals(1, dybalaSearch.size)
+        assertEquals("Argentina", dybalaSearch.first().nationality)
+
+        val sakaSearch = StepRadarEngine.searchPlayers(db.unifiedPool, "Bukayo Saka", emptySet(), db.fullNameAliases)
+        assertEquals(1, sakaSearch.size)
+        assertEquals(1460, sakaSearch.first().id)
+
+        val bellinghamSearch = StepRadarEngine.searchPlayers(db.unifiedPool, "Bellingham", emptySet(), db.fullNameAliases)
+        assertEquals(1, bellinghamSearch.size)
+        assertEquals("Jude Bellingham", bellinghamSearch.first().name)
+        assertEquals("La Liga", bellinghamSearch.first().league)
+        assertEquals("England", bellinghamSearch.first().nationality)
+
+        val mbappeSearch = StepRadarEngine.searchPlayers(db.unifiedPool, "mbappe", emptySet(), db.fullNameAliases)
+        assertEquals(1, mbappeSearch.size)
+        assertEquals("France", mbappeSearch.first().nationality)
+
+        assertTrue(StepRadarEngine.isFamousTarget(sakaCard, db.fullNameAliases))
+        assertTrue(StepRadarEngine.isFamousTarget(bellinghamSearch.first(), db.fullNameAliases))
+        val obscureCard = card(999, "M. Travers", "Republic of Ireland", "Everton", "Premier League", "GK", 83)
+        assertFalse(StepRadarEngine.isFamousTarget(obscureCard, db.fullNameAliases))
     }
 }

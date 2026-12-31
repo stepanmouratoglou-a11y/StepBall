@@ -357,7 +357,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                fun finishOfflineQuiz(modeId: String, correct: Int, total: Int, xpEarned: Int) {
+                fun recordOfflineQuizRewards(modeId: String, correct: Int, total: Int, xpEarned: Int) {
                     if (total > 0 && correct * 10 >= total * 7) {
                         confettiTrigger += 1
                     }
@@ -374,14 +374,14 @@ class MainActivity : ComponentActivity() {
                             uid = currentUid,
                             isOfflineMode = true
                         )
-                        val capTag = if (captainBonus > 0 && !outcome.alreadyClaimedToday) " (incl. +$captainBonus Captain XP)" else ""
-                        val msg = if (outcome.alreadyClaimedToday) {
-                            "Practice round saved! Daily XP & StepCoins for this mode reset tomorrow."
-                        } else {
-                            "+${outcome.xpAwarded} XP$capTag • +${outcome.coinsAwarded} StepCoins earned!"
-                        }
+                        val capTag = if (captainBonus > 0) " (incl. +$captainBonus Captain XP)" else ""
+                        val msg = "+${outcome.xpAwarded} XP$capTag • +${outcome.coinsAwarded} StepCoins earned!"
                         Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
                     }
+                }
+
+                fun finishOfflineQuiz(modeId: String, correct: Int, total: Int, xpEarned: Int) {
+                    recordOfflineQuizRewards(modeId, correct, total, xpEarned)
                     activeMode = null
                 }
 
@@ -1408,8 +1408,11 @@ class MainActivity : ComponentActivity() {
                                     "top_5" -> Top5Screen(
                                         difficultyLabel = mode.difficultyLevel,
                                         xpReward = mode.xpReward,
-                                        isPracticeMode = userStats.isOfflineModeRewardClaimedToday("top_5"),
+                                        isPracticeMode = false,
                                         scoutedPlayerKeys = scoutedPlayerKeys,
+                                        onRoundPlayAgainAward = { correct, total, xpEarned ->
+                                            recordOfflineQuizRewards("top_5", correct, total, xpEarned)
+                                        },
                                         onFinish = { correct, total, xpEarned ->
                                             finishOfflineQuiz("top_5", correct, total, xpEarned)
                                         },

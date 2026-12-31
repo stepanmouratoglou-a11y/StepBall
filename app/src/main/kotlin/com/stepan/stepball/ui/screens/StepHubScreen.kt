@@ -157,10 +157,10 @@ private data class VipTierInfo(
 )
 
 private fun resolveVipTier(trophies: Int): VipTierInfo = when {
-    trophies >= 2500 -> VipTierInfo("Legend", "Max Tier", 2500, 2500)
-    trophies >= 1000 -> VipTierInfo("Gold", "Legend", 1000, 2500)
-    trophies >= 300 -> VipTierInfo("Silver", "Gold", 300, 1000)
-    else -> VipTierInfo("Bronze", "Silver", 0, 300)
+    trophies >= 7_500 -> VipTierInfo("Legend", "Max Tier", 7_500, 7_500)
+    trophies >= 2_450 -> VipTierInfo("Gold", "Legend", 2_450, 7_500)
+    trophies >= 900 -> VipTierInfo("Silver", "Gold", 900, 2_450)
+    else -> VipTierInfo("Bronze", "Silver", 0, 900)
 }
 
 private data class TrophyVaultPerk(

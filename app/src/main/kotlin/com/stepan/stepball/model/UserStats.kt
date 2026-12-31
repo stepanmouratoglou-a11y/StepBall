@@ -43,8 +43,7 @@ data class UserStats(
     val playedModes: List<ModeStat>
         get() = modeStats.filter { it.roundsPlayed > 0 }
 
-    fun isOfflineModeRewardClaimedToday(modeId: String): Boolean =
-        modeId in dailyRewardedModes
+    fun isOfflineModeRewardClaimedToday(modeId: String): Boolean = false
 }
 
 data class UserProfile(

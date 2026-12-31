@@ -41,6 +41,7 @@ GRID_JSON_PATH = ASSETS_DIR / "players_grid_clean.json"
 STEPCARDS_JSON_PATH = ASSETS_DIR / "stepcards.json"
 STEPCARDS_CACHE_PATH = ROOT / "scripts" / ".stepcards_cache.json"
 WIKIDATA_CACHE_PATH = ROOT / "scripts" / ".master_players_cache.json"
+SPORTING_NAT_CACHE_PATH = ROOT / "scripts" / ".sporting_nationalities_cache.json"
 OUTPUT_MASTER_PATH = ASSETS_DIR / "players_master.json"
 
 WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql"
@@ -199,18 +200,33 @@ CLUB_ALIASES: dict[str, str] = {
 NATION_ALIASES: dict[str, str] = {
     "republic of ireland": "Ireland",
     "turkey": "Türkiye",
+    "turkey a2": "Türkiye",
     "ivory coast": "Cote d'Ivoire",
     "côte d'ivoire": "Cote d'Ivoire",
     "united states": "USA",
     "united states of america": "USA",
     "korea republic": "South Korea",
     "czechia": "Czech Republic",
+    "czech republic national beach soccer team": "Czech Republic",
+    "czechoslovakia": "Czech Republic",
     "congo dr": "DR Congo",
     "democratic republic of the congo": "DR Congo",
     "kingdom of the netherlands": "Netherlands",
+    "kingdom of denmark": "Denmark",
     "united kingdom": "England",
     "bosnia and herzegovina": "Bosnia-Herzegovina",
     "people's republic of china": "China",
+    "canadian": "Canada",
+    "the gambia": "Gambia",
+    "east germany": "Germany",
+    "west germany": "Germany",
+    "serbia and montenegro": "Serbia",
+    "cis": "Russia",
+}
+
+NON_FIFA_REGIONAL_TEAMS: set[str] = {
+    "corsica", "catalonia", "basque country", "galicia", "andalusia",
+    "united kingdom", "kingdom of italy", "soviet union", "yugoslavia",
 }
 
 
@@ -334,8 +350,10 @@ class MasterRegistry:
         self,
         name: str,
         nationalities: list[str] | None = None,
+        primary_nationality: str | None = None,
         clubs: list[str] | None = None,
         current_club: str | None = None,
+        overwrite_current_club: bool = True,
         trophies: list[str] | None = None,
         position: str | None = None,
         prefer_name: bool = False,
@@ -347,7 +365,16 @@ class MasterRegistry:
         if re.fullmatch(r"Q\d+", clean_name):
             return
 
-        clean_nations = [n for n in (canonical_nation(x) for x in (nationalities or [])) if n]
+        clean_nations = [
+            n for n in (canonical_nation(x) for x in (nationalities or []))
+            if n and n.lower() not in NON_FIFA_REGIONAL_TEAMS
+        ]
+        clean_primary = canonical_nation(primary_nationality) if primary_nationality else ""
+        if clean_primary.lower() in NON_FIFA_REGIONAL_TEAMS:
+            clean_primary = ""
+        if clean_primary and clean_primary not in clean_nations:
+            clean_nations.insert(0, clean_primary)
+
         clean_clubs = [c for c in (canonical_club(x) for x in (clubs or [])) if c]
         clean_current = canonical_club(current_club) if current_club else ""
         if clean_current and clean_current not in clean_clubs:
@@ -362,6 +389,7 @@ class MasterRegistry:
                 return
             self.players[key] = {
                 "name": clean_name,
+                "primaryNationality": clean_primary or None,
                 "nationalities": list(dict.fromkeys(clean_nations)),
                 "currentClub": clean_current or None,
                 "clubs": list(dict.fromkeys(clean_clubs)),
@@ -376,13 +404,15 @@ class MasterRegistry:
             new_is_abbrev = bool(re.match(r"^[A-Z]\.\s", clean_name))
             if (prefer_name and not new_is_abbrev) or (existing_is_abbrev and not new_is_abbrev):
                 rec["name"] = clean_name
+            if clean_primary:
+                rec["primaryNationality"] = clean_primary
             for n in clean_nations:
                 if n not in rec["nationalities"]:
                     rec["nationalities"].append(n)
             for c in clean_clubs:
                 if c not in rec["clubs"]:
                     rec["clubs"].append(c)
-            if clean_current:
+            if clean_current and (overwrite_current_club or not rec["currentClub"]):
                 rec["currentClub"] = clean_current
             for t in clean_trophies:
                 if t not in rec["trophies"]:
@@ -390,17 +420,40 @@ class MasterRegistry:
             if clean_pos and not rec["position"]:
                 rec["position"] = clean_pos
 
+    def apply_sporting_nationalities(self, sporting_map: dict[str, str]) -> int:
+        applied = 0
+        for key, rec in self.players.items():
+            raw = sporting_map.get(key) or sporting_map.get(norm_key(rec["name"]))
+            if not raw:
+                continue
+            nat = canonical_nation(raw)
+            if not nat or nat.lower() in NON_FIFA_REGIONAL_TEAMS:
+                continue
+            rec["primaryNationality"] = nat
+            if nat not in rec["nationalities"]:
+                rec["nationalities"].insert(0, nat)
+            applied += 1
+        return applied
+
     def export_list(self) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         for rec in self.players.values():
             clubs = sorted(dict.fromkeys(rec["clubs"]))
             current = rec["currentClub"]
             previous = [c for c in clubs if not current or c.lower() != current.lower()]
+            all_nats = sorted(dict.fromkeys(rec["nationalities"]))
+            primary = rec.get("primaryNationality") or (all_nats[0] if all_nats else None)
+            if primary:
+                ordered_nats = [primary] + [n for n in all_nats if n != primary]
+            else:
+                ordered_nats = all_nats
             item: dict[str, Any] = {
                 "name": rec["name"],
-                "nationalities": sorted(dict.fromkeys(rec["nationalities"])),
+                "nationalities": ordered_nats,
                 "clubs": clubs,
             }
+            if primary:
+                item["primaryNationality"] = primary
             if current:
                 item["currentClub"] = current
             if previous:
@@ -440,9 +493,11 @@ def load_stepcards(reg: MasterRegistry) -> int:
     if STEPCARDS_JSON_PATH.exists():
         raw = json.loads(STEPCARDS_JSON_PATH.read_text(encoding="utf-8"))
         for card in raw.get("cards", []):
+            nat = card.get("nationality", "")
             reg.upsert(
                 name=card.get("name", ""),
-                nationalities=[card.get("nationality", "")] if card.get("nationality") else [],
+                nationalities=[nat] if nat else [],
+                primary_nationality=nat or None,
                 clubs=[card.get("club", "")] if card.get("club") else [],
                 current_club=card.get("club"),
                 position=card.get("position"),
@@ -459,9 +514,11 @@ def load_stepcards(reg: MasterRegistry) -> int:
             full_name = f"{p.get('firstname', '').strip()} {p.get('lastname', '').strip()}".strip()
             name = full_name if len(full_name) > len(p.get("name", "")) else p.get("name", "")
             if name:
+                nat = p.get("nationality", "")
                 reg.upsert(
                     name=name,
-                    nationalities=[p.get("nationality", "")] if p.get("nationality") else [],
+                    nationalities=[nat] if nat else [],
+                    primary_nationality=nat or None,
                     clubs=[team] if team else [],
                     current_club=team,
                     position=pos,
@@ -485,6 +542,7 @@ def load_imposter_pool_kt(reg: MasterRegistry) -> int:
         reg.upsert(
             name=name,
             nationalities=[nat],
+            primary_nationality=nat,
             clubs=clubs,
             current_club=clubs[0] if kind == "active" and clubs else None,
             position=pos,
@@ -638,6 +696,7 @@ def load_or_fetch_wikidata(reg: MasterRegistry, skip_api: bool, refresh: bool, m
                 nationalities=row.get("nationalities", []),
                 clubs=clubs,
                 current_club=row.get("currentClub"),
+                overwrite_current_club=False,
                 position=row.get("position"),
             )
             total += 1
@@ -668,9 +727,15 @@ def main() -> int:
     n_cp = load_career_path_kt(reg)
     print(f"      Merged {n_cp} records ({len(reg.players)} unique)")
 
-    print("[5/5] Merging Wikidata public API data ...")
+    print("[5/6] Merging Wikidata public API data ...")
     n_wd = load_or_fetch_wikidata(reg, skip_api=args.skip_api, refresh=args.refresh, max_clubs=args.max_clubs)
     print(f"      Merged {n_wd} Wikidata records ({len(reg.players)} total unique footballers)")
+
+    if SPORTING_NAT_CACHE_PATH.exists():
+        print("[6/6] Applying authoritative FIFA sporting nationalities ...")
+        sn_map = json.loads(SPORTING_NAT_CACHE_PATH.read_text(encoding="utf-8")).get("sportingNationalities", {})
+        n_sn = reg.apply_sporting_nationalities(sn_map)
+        print(f"      Applied verified sporting nationality to {n_sn} players")
 
     players = reg.export_list()
     payload = {

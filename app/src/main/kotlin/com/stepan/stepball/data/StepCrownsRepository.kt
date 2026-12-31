@@ -293,8 +293,8 @@ class StepCrownsRepository(
          * - Motivation boosts: Daily First-Win Surge (+25 bonus on first win/day),
          *   Hot Streak (+10 bonus at 3+ consecutive wins), Daily Crown Shield (softens up to 20
          *   lost crowns on the first net-negative match each day).
-         * - Legendary Floor Protection: Once Legendary (2,400+) is reached in the current 1-month season,
-         *   the player can NEVER drop below 2,400 until the season ends!
+         * - Legendary Floor Protection: Once Legendary (7,500+) is reached in the current 1-month season,
+         *   the player can NEVER drop below 7,500 until the season ends!
          */
         fun applyMatchResult(
             state: StepCrownsState,

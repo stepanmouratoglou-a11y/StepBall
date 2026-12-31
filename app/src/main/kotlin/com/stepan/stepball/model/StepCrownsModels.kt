@@ -11,7 +11,7 @@ import java.util.Locale
 
 /**
  * 12 Ranked StepHub Divisions from Bronze I to Legendary.
- * Once a player reaches [LEGENDARY] (>= 2,400 StepCrowns) within a 1-month season,
+ * Once a player reaches [LEGENDARY] (>= 7,500 StepCrowns) within a 1-month season,
  * they cannot be relegated below Legendary until the season resets at the start of next month.
  */
 enum class StepCrownDivision(
@@ -31,57 +31,57 @@ enum class StepCrownDivision(
         badgeBg = Color(0xFFF3E4DA), badgeFg = Color(0xFF4A2814)
     ),
     BRONZE_II(
-        rankIndex = 1, title = "Bronze II", shortLabel = "BRZ II", minCrowns = 120,
+        rankIndex = 1, title = "Bronze II", shortLabel = "BRZ II", minCrowns = 250,
         primaryColor = Color(0xFF8C5332), secondaryColor = Color(0xFFBC7D56),
         badgeBg = Color(0xFFF5E6DC), badgeFg = Color(0xFF4E2A14)
     ),
     BRONZE_III(
-        rankIndex = 2, title = "Bronze III", shortLabel = "BRZ III", minCrowns = 260,
+        rankIndex = 2, title = "Bronze III", shortLabel = "BRZ III", minCrowns = 550,
         primaryColor = Color(0xFF9C5D38), secondaryColor = Color(0xFFD08C60),
         badgeBg = Color(0xFFF7EAE0), badgeFg = Color(0xFF522D15)
     ),
     SILVER_I(
-        rankIndex = 3, title = "Silver I", shortLabel = "SLV I", minCrowns = 420,
+        rankIndex = 3, title = "Silver I", shortLabel = "SLV I", minCrowns = 900,
         primaryColor = Color(0xFF52606D), secondaryColor = Color(0xFF9AA5B1),
         badgeBg = Color(0xFFE8EEF2), badgeFg = Color(0xFF243442)
     ),
     SILVER_II(
-        rankIndex = 4, title = "Silver II", shortLabel = "SLV II", minCrowns = 600,
+        rankIndex = 4, title = "Silver II", shortLabel = "SLV II", minCrowns = 1_350,
         primaryColor = Color(0xFF475569), secondaryColor = Color(0xFFCBD5E1),
         badgeBg = Color(0xFFEAF0F5), badgeFg = Color(0xFF1E293B)
     ),
     SILVER_III(
-        rankIndex = 5, title = "Silver III", shortLabel = "SLV III", minCrowns = 800,
+        rankIndex = 5, title = "Silver III", shortLabel = "SLV III", minCrowns = 1_850,
         primaryColor = Color(0xFF334155), secondaryColor = Color(0xFFE2E8F0),
         badgeBg = Color(0xFFEEF2F7), badgeFg = Color(0xFF0F172A)
     ),
     GOLD_I(
-        rankIndex = 6, title = "Gold I", shortLabel = "GLD I", minCrowns = 1_020,
+        rankIndex = 6, title = "Gold I", shortLabel = "GLD I", minCrowns = 2_450,
         primaryColor = Color(0xFFB57614), secondaryColor = Color(0xFFF4CA64),
         badgeBg = Color(0xFFFFF4D8), badgeFg = Color(0xFF523100)
     ),
     GOLD_II(
-        rankIndex = 7, title = "Gold II", shortLabel = "GLD II", minCrowns = 1_260,
+        rankIndex = 7, title = "Gold II", shortLabel = "GLD II", minCrowns = 3_150,
         primaryColor = Color(0xFFC68A1E), secondaryColor = Color(0xFFFCE39D),
         badgeBg = Color(0xFFFFF6DE), badgeFg = Color(0xFF4A2B00)
     ),
     GOLD_III(
-        rankIndex = 8, title = "Gold III", shortLabel = "GLD III", minCrowns = 1_520,
+        rankIndex = 8, title = "Gold III", shortLabel = "GLD III", minCrowns = 3_950,
         primaryColor = Color(0xFFD99B1E), secondaryColor = Color(0xFFFFF0B8),
         badgeBg = Color(0xFFFFF8E4), badgeFg = Color(0xFF422500)
     ),
     PLATINUM(
-        rankIndex = 9, title = "Platinum", shortLabel = "PLAT", minCrowns = 1_800,
+        rankIndex = 9, title = "Platinum", shortLabel = "PLAT", minCrowns = 4_900,
         primaryColor = Color(0xFF0F766E), secondaryColor = Color(0xFF5EEAD4),
         badgeBg = Color(0xFFCCFBF1), badgeFg = Color(0xFF042F2E)
     ),
     DIAMOND(
-        rankIndex = 10, title = "Diamond", shortLabel = "DIAM", minCrowns = 2_100,
+        rankIndex = 10, title = "Diamond", shortLabel = "DIAM", minCrowns = 6_100,
         primaryColor = Color(0xFF1D4ED8), secondaryColor = Color(0xFF93C5FD),
         badgeBg = Color(0xFFDBEAFE), badgeFg = Color(0xFF0A1C47)
     ),
     LEGENDARY(
-        rankIndex = 11, title = "Legendary", shortLabel = "LEGEND", minCrowns = 2_400,
+        rankIndex = 11, title = "Legendary", shortLabel = "LEGEND", minCrowns = 7_500,
         primaryColor = Color(0xFF7E0B20), secondaryColor = Color(0xFFF4CA64),
         badgeBg = Color(0xFFFFEAB6), badgeFg = Color(0xFF3E040C),
         isRelegationProtected = true
@@ -104,9 +104,9 @@ enum class StepCrownDivision(
         fun softResetCrownsForPreviousPeak(previousPeakCrowns: Int): Int {
             val prevDiv = forCrowns(previousPeakCrowns)
             return when {
-                prevDiv.rankIndex >= LEGENDARY.rankIndex -> SILVER_I.minCrowns // 420
-                prevDiv.rankIndex >= PLATINUM.rankIndex -> BRONZE_III.minCrowns // 260
-                prevDiv.rankIndex >= GOLD_I.rankIndex -> BRONZE_II.minCrowns // 120
+                prevDiv.rankIndex >= LEGENDARY.rankIndex -> SILVER_I.minCrowns // 900
+                prevDiv.rankIndex >= PLATINUM.rankIndex -> BRONZE_III.minCrowns // 550
+                prevDiv.rankIndex >= GOLD_I.rankIndex -> BRONZE_II.minCrowns // 250
                 else -> 0
             }
         }

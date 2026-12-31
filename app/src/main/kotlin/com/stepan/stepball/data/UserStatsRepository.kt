@@ -1055,9 +1055,8 @@ class UserStatsRepository(
         )
 
         /**
-         * Prevents offline XP & StepCoin farming: each offline game mode grants full XP and StepCoins
-         * on its first completion per day; repeat offline runs on the same day still record stats/best
-         * scores in Practice Mode with 0 XP and 0 StepCoins until the next day.
+         * Awards full XP and StepCoins on every completed game (both online and offline),
+         * regardless of how many times the player replays the same mode in a day.
          */
         fun resolveOfflineDailyReward(
             modeId: String,
@@ -1069,29 +1068,12 @@ class UserStatsRepository(
             todayDate: String
         ): DailyRewardResolution {
             val activeToday = if (storedDate == todayDate) storedModes else emptySet()
-            if (!isOfflineMode) {
-                return DailyRewardResolution(
-                    xpAwarded = xpEarned,
-                    coinsAwarded = coinsEarned,
-                    alreadyClaimedToday = false,
-                    updatedModesToday = activeToday
-                )
-            }
-            return if (modeId in activeToday) {
-                DailyRewardResolution(
-                    xpAwarded = 0,
-                    coinsAwarded = 0,
-                    alreadyClaimedToday = true,
-                    updatedModesToday = activeToday
-                )
-            } else {
-                DailyRewardResolution(
-                    xpAwarded = xpEarned,
-                    coinsAwarded = coinsEarned,
-                    alreadyClaimedToday = false,
-                    updatedModesToday = activeToday + modeId
-                )
-            }
+            return DailyRewardResolution(
+                xpAwarded = xpEarned,
+                coinsAwarded = coinsEarned,
+                alreadyClaimedToday = false,
+                updatedModesToday = if (isOfflineMode) activeToday + modeId else activeToday
+            )
         }
     }
 }

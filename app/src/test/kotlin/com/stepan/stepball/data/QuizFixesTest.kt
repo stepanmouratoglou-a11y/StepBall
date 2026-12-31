@@ -41,10 +41,10 @@ class QuizFixesTest {
         var storedDate: String? = null
         var storedModes: Set<String> = emptySet()
 
-        // Playing the same offline mode 10 times on the same day awards XP & Coins ONLY on run #1
+        // Playing the same offline mode 10 times on the same day awards FULL XP & Coins every single time
         var totalXp = 0
         var totalCoins = 0
-        repeat(10) { attempt ->
+        repeat(10) {
             val res = UserStatsRepository.resolveOfflineDailyReward(
                 modeId = "logo",
                 isOfflineMode = true,
@@ -54,22 +54,16 @@ class QuizFixesTest {
                 storedModes = storedModes,
                 todayDate = today
             )
-            if (attempt == 0) {
-                assertFalse(res.alreadyClaimedToday)
-                assertEquals(100, res.xpAwarded)
-                assertEquals(140, res.coinsAwarded)
-            } else {
-                assertTrue(res.alreadyClaimedToday)
-                assertEquals(0, res.xpAwarded)
-                assertEquals(0, res.coinsAwarded)
-            }
+            assertFalse(res.alreadyClaimedToday)
+            assertEquals(100, res.xpAwarded)
+            assertEquals(140, res.coinsAwarded)
             totalXp += res.xpAwarded
             totalCoins += res.coinsAwarded
             storedDate = today
             storedModes = res.updatedModesToday
         }
-        assertEquals(100, totalXp)
-        assertEquals(140, totalCoins)
+        assertEquals(1000, totalXp)
+        assertEquals(1400, totalCoins)
 
         // Playing a DIFFERENT offline mode on the same day still awards full rewards once
         val otherMode = UserStatsRepository.resolveOfflineDailyReward(

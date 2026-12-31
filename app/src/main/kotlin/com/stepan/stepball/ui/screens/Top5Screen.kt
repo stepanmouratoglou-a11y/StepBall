@@ -133,6 +133,7 @@ fun Top5Screen(
     onCloseClick: () -> Unit,
     roundSeed: Long? = null,
     onProgressUpdate: ((answered: Int, correct: Int) -> Unit)? = null,
+    onRoundPlayAgainAward: ((correct: Int, total: Int, xpEarned: Int) -> Unit)? = null,
     isPracticeMode: Boolean = false,
     scoutedPlayerKeys: Set<String> = emptySet(),
     modifier: Modifier = Modifier
@@ -790,6 +791,7 @@ fun Top5Screen(
                 if (isOnlineDuel) {
                     onFinish(revealedRanks.size, 5, earnedXp)
                 } else {
+                    onRoundPlayAgainAward?.invoke(revealedRanks.size, 5, earnedXp)
                     playAgainCounter += 1
                 }
             },

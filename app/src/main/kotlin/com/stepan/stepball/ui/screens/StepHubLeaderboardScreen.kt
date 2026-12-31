@@ -399,7 +399,7 @@ fun StepHubLeaderboardScreen(
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFC68A1E), modifier = Modifier.size(18.dp))
                         Text(
-                            text = "Earn +25 to +75 StepCrowns per StepHub game. Each wrong answer costs -10 Crowns. Reach Legendary (2,400) for no-relegation protection all month!",
+                            text = "Earn +25 to +75 StepCrowns per StepHub game. Each wrong answer costs -10 Crowns. Reach Legendary (${NumberFormat.getNumberInstance(Locale.US).format(StepCrownDivision.LEGENDARY.minCrowns)}) for no-relegation protection all month!",
                             style = MaterialTheme.typography.bodySmall,
                             color = OnSurfaceVariant
                         )
