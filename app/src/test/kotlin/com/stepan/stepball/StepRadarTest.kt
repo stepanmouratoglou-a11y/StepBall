@@ -130,16 +130,23 @@ class StepRadarTest {
     @Test
     fun unifiedDatabaseMergesMasterPlayersAndMatchesFullNameAliases() {
         val sakaCard = card(1460, "B. Saka", "England", "Arsenal", "Premier League", "FWD", 86)
+        val ferminCard = card(340626, "Fermín", "Spain", "Barcelona", "La Liga", "MID", 78)
         val entries = listOf(
             RadarMasterEntry("Bukayo Saka", listOf("England"), "England", "Arsenal", listOf("Arsenal"), "FWD"),
+            RadarMasterEntry("Fermín López", listOf("Spain"), "Spain", "Barcelona", listOf("Barcelona"), "MID"),
             RadarMasterEntry("Jude Bellingham", listOf("England", "Ireland"), "England", "Real Madrid", listOf("Birmingham", "Bor. Dortmund", "Real Madrid"), "MID", listOf("Champions League")),
             RadarMasterEntry("Kylian Mbappé", listOf("France", "Cameroon"), "France", "Real Madrid", listOf("Monaco", "Paris SG", "Real Madrid"), "FWD", listOf("World Cup")),
             RadarMasterEntry("Paulo Dybala", listOf("Argentina", "Italy"), "Argentina", "AS Roma", listOf("Juventus", "AS Roma"), "FWD", listOf("World Cup"))
         )
 
-        val db = StepRadarEngine.buildUnifiedDatabaseFromEntries(listOf(sakaCard), entries)
-        assertEquals(4, db.unifiedPool.size)
+        val db = StepRadarEngine.buildUnifiedDatabaseFromEntries(listOf(sakaCard, ferminCard), entries)
+        assertEquals(5, db.unifiedPool.size)
         assertEquals("Bukayo Saka", db.fullNameAliases[1460])
+        assertEquals("Fermín López", db.fullNameAliases[340626])
+
+        val ferminSearch = StepRadarEngine.searchIndexedPlayers(db.searchIndex, "Fermin", emptySet())
+        assertEquals(1, ferminSearch.size)
+        assertEquals(340626, ferminSearch.first().id)
 
         val dybalaSearch = StepRadarEngine.searchPlayers(db.unifiedPool, "Dybala", emptySet(), db.fullNameAliases)
         assertEquals(1, dybalaSearch.size)
@@ -160,7 +167,7 @@ class StepRadarTest {
         assertEquals("France", mbappeSearch.first().nationality)
 
         // Verify pre-indexed fast search matches all queries and excludes already-guessed players
-        assertEquals(4, db.searchIndex.size)
+        assertEquals(5, db.searchIndex.size)
         assertEquals(1460, StepRadarEngine.searchIndexedPlayers(db.searchIndex, "Bukayo Saka", emptySet()).first().id)
         assertEquals("Kylian Mbappé", StepRadarEngine.searchIndexedPlayers(db.searchIndex, "mbappe", emptySet()).first().name)
         assertTrue(StepRadarEngine.searchIndexedPlayers(db.searchIndex, "Bukayo Saka", setOf(1460)).isEmpty())

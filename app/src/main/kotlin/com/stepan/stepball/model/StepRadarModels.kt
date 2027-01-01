@@ -217,12 +217,14 @@ object StepRadarEngine {
         val clubHistory = HashMap<String, MutableSet<String>>(masterEntries.size * 2)
         val fullNameByAbbrevClub = HashMap<String, String>()
         val fullNameByAbbrev = HashMap<String, String>()
+        val activeMonoByClub = HashMap<String, MutableList<String>>()
         val activeMasterRows = ArrayList<RadarMasterEntry>(800)
 
         masterEntries.forEach { entry ->
             val canonClubs = entry.clubs.mapTo(HashSet()) { canonicalClub(it) }
-            if (entry.currentClub.isNotBlank()) {
-                canonClubs.add(canonicalClub(entry.currentClub))
+            val curClubCanon = if (entry.currentClub.isNotBlank()) canonicalClub(entry.currentClub) else ""
+            if (curClubCanon.isNotEmpty()) {
+                canonClubs.add(curClubCanon)
             }
             val fullKey = normalizeText(entry.name)
             if (fullKey.isNotBlank() && canonClubs.isNotEmpty()) {
@@ -232,8 +234,10 @@ object StepRadarEngine {
                     val abbrev = "${parts.first().first()} ${parts.last()}"
                     clubHistory.getOrPut(abbrev) { HashSet() }.addAll(canonClubs)
                     fullNameByAbbrev.putIfAbsent(abbrev, entry.name)
-                    if (entry.currentClub.isNotBlank()) {
-                        fullNameByAbbrevClub["$abbrev|${canonicalClub(entry.currentClub)}"] = entry.name
+                    if (curClubCanon.isNotEmpty()) {
+                        fullNameByAbbrevClub["$abbrev|$curClubCanon"] = entry.name
+                        activeMonoByClub.getOrPut("${parts.first()}|$curClubCanon") { ArrayList() }.add(entry.name)
+                        activeMonoByClub.getOrPut("${parts.last()}|$curClubCanon") { ArrayList() }.add(entry.name)
                     }
                     canonClubs.forEach { cc ->
                         fullNameByAbbrevClub.putIfAbsent("$abbrev|$cc", entry.name)
@@ -246,6 +250,7 @@ object StepRadarEngine {
         }
 
         // 1. Enrich StepCards with full-name aliases where StepCard uses an abbreviated initial ("B. Saka")
+        //    or a mononym ("Fermín" -> "Fermín López", "Bremer" -> "Gleison Bremer") at the same club
         val aliases = HashMap<Int, String>()
         val seenKeys = HashSet<String>(stepCards.size * 2)
         val merged = ArrayList<StepCard>(stepCards.size + activeMasterRows.size)
@@ -259,13 +264,26 @@ object StepRadarEngine {
             if (parts.size >= 2) {
                 val abbrev = "${parts.first().first()} ${parts.last()}"
                 seenKeys.add("$abbrev|$clubCanon")
+                if (parts.size >= 3) {
+                    seenKeys.add("${parts[0]} ${parts[1]}|$clubCanon")
+                }
                 if (parts.first().length == 1) {
                     val full = fullNameByAbbrevClub["$abbrev|$clubCanon"] ?: fullNameByAbbrev[abbrev]
                     if (full != null) {
                         aliases[card.id] = full
-                        seenKeys.add(normalizeText(full))
-                        seenKeys.add("${normalizeText(full)}|$clubCanon")
+                        val normFull = normalizeText(full)
+                        seenKeys.add(normFull)
+                        seenKeys.add("$normFull|$clubCanon")
                     }
+                }
+            } else if (parts.size == 1 && parts[0].length >= 4) {
+                val monoMatches = activeMonoByClub["${parts[0]}|$clubCanon"]
+                if (monoMatches != null && monoMatches.size == 1) {
+                    val full = monoMatches.first()
+                    aliases[card.id] = full
+                    val normFull = normalizeText(full)
+                    seenKeys.add(normFull)
+                    seenKeys.add("$normFull|$clubCanon")
                 }
             }
             merged.add(card)
@@ -278,7 +296,12 @@ object StepRadarEngine {
             val clubCanon = canonicalClub(row.currentClub)
             val parts = normFull.split(" ").filter { it.isNotBlank() }
             val abbrev = if (parts.size >= 2) "${parts.first().first()} ${parts.last()}" else normFull
-            if (normFull in seenKeys || "$normFull|$clubCanon" in seenKeys || "$abbrev|$clubCanon" in seenKeys) {
+            val firstTwoKey = if (parts.size >= 2) "${parts[0]} ${parts[1]}|$clubCanon" else null
+            if (normFull in seenKeys ||
+                "$normFull|$clubCanon" in seenKeys ||
+                "$abbrev|$clubCanon" in seenKeys ||
+                (firstTwoKey != null && firstTwoKey in seenKeys)
+            ) {
                 return@forEach
             }
             val league = inferLeagueFromClub(row.currentClub) ?: return@forEach
