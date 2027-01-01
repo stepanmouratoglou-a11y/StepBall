@@ -16,6 +16,12 @@ class StreakReminderReceiver : BroadcastReceiver() {
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 manager.rescheduleIfEnabled()
+                BackgroundNotificationScheduler.ensureScheduled(context.applicationContext)
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
+                    intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
+                ) {
+                    BackgroundNotificationScheduler.triggerImmediateSync(context.applicationContext)
+                }
             }
         }
     }

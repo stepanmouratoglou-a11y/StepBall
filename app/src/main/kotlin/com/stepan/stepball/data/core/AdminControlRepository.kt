@@ -118,6 +118,30 @@ class AdminControlRepository(
     }
 
     /**
+     * One-shot fetch of recent global admin broadcast notifications for background WorkManager sync.
+     */
+    suspend fun fetchBroadcastsOnce(): List<AdminBroadcastNotification> {
+        val firestore = firestoreProvider() ?: return emptyList()
+        return runCatching {
+            val snap = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                firestore.collection(COLLECTION_APP_CONTROL)
+                    .document(DOC_BROADCASTS)
+                    .collection(SUBCOLLECTION_ITEMS)
+                    .get()
+                    .addOnSuccessListener { result ->
+                        if (cont.isActive) cont.resumeWith(Result.success(result))
+                    }
+                    .addOnFailureListener { err ->
+                        if (cont.isActive) cont.resumeWith(Result.failure(err))
+                    }
+            }
+            snap.documents
+                .mapNotNull { parseBroadcast(it) }
+                .sortedByDescending { it.createdAtMs }
+        }.getOrDefault(emptyList())
+    }
+
+    /**
      * Observed ONLY when the signed-in user has `isAdmin == true` on their Firestore document.
      * Streams all popups, broadcasts, upcoming roadmap changes, user quiz reports, and player directory.
      */

@@ -609,8 +609,17 @@ def fix_stepcards(
     return nat_changes, name_changes
 
 
-def fix_grid_players(players: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
-    """Clean HTML entities, canonicalize nationalities, and dedupe exact normalized names in players_grid_clean.json."""
+def fix_grid_players(
+    players: list[dict[str, Any]],
+    master_players: list[dict[str, Any]] | None = None,
+) -> tuple[list[dict[str, Any]], int]:
+    """Clean HTML entities, canonicalize nationalities, preserve/sync trophies, and dedupe exact normalized names."""
+    master_trophies_by_key: dict[str, list[str]] = {}
+    for mp in master_players or []:
+        t = mp.get("trophies") or []
+        if t:
+            master_trophies_by_key[norm_key(mp.get("name", ""))] = [clean_str(x) for x in t if clean_str(x)]
+
     by_key: dict[str, dict[str, Any]] = {}
     removed = 0
     for p in players:
@@ -621,13 +630,23 @@ def fix_grid_players(players: list[dict[str, Any]]) -> tuple[list[dict[str, Any]
             continue
         nats = sorted({canonical_nation(n) for n in (p.get("nationalities") or []) if canonical_nation(n)})
         clubs = sorted({clean_str(c) for c in (p.get("clubs") or []) if clean_str(c)})
+        trophies = sorted(
+            {clean_str(t) for t in (p.get("trophies") or []) if clean_str(t)}
+            | set(master_trophies_by_key.get(nk, []))
+        )
         if nk in by_key:
             existing = by_key[nk]
             existing["nationalities"] = sorted(set(existing["nationalities"]) | set(nats))
             existing["clubs"] = sorted(set(existing["clubs"]) | set(clubs))
+            merged_trophies = sorted(set(existing.get("trophies") or []) | set(trophies))
+            if merged_trophies:
+                existing["trophies"] = merged_trophies
             removed += 1
         else:
-            by_key[nk] = {"name": name, "nationalities": nats, "clubs": clubs}
+            entry: dict[str, Any] = {"name": name, "nationalities": nats, "clubs": clubs}
+            if trophies:
+                entry["trophies"] = trophies
+            by_key[nk] = entry
     result = sorted(by_key.values(), key=lambda x: norm_key(x["name"]))
     return result, removed
 
@@ -674,7 +693,7 @@ def main() -> None:
     grid_raw = json.loads(GRID_PATH.read_text(encoding="utf-8"))
     grid_is_list = isinstance(grid_raw, list)
     grid_orig = grid_raw if grid_is_list else grid_raw["players"]
-    grid_fixed, grid_removed = fix_grid_players(grid_orig)
+    grid_fixed, grid_removed = fix_grid_players(grid_orig, master_players)
 
     # Print clear summary report
     print(f"=== QuizBall Player Data Fixer ({'DRY RUN' if args.dry_run else 'APPLY'}) ===")

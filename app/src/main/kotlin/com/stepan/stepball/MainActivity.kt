@@ -225,6 +225,7 @@ class MainActivity : ComponentActivity() {
         val stepDorGalaRepository = StepDorGalaRepository(applicationContext)
         val adminControlRepository = AdminControlRepository(applicationContext)
         streakReminderManager.rescheduleIfEnabled()
+        com.stepan.stepball.data.BackgroundNotificationScheduler.ensureScheduled(applicationContext)
 
         setContent {
             StepBallTheme {
