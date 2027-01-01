@@ -4,10 +4,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,21 +23,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -42,6 +53,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Person
@@ -62,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,13 +84,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,6 +109,7 @@ import com.stepan.stepball.model.RadarLoadedDatabase
 import com.stepan.stepball.model.RadarMode
 import com.stepan.stepball.model.RadarPoolFilter
 import com.stepan.stepball.model.RadarScoutPing
+import com.stepan.stepball.model.RadarSearchEntry
 import com.stepan.stepball.model.RadarTileStatus
 import com.stepan.stepball.model.StepCard
 import com.stepan.stepball.model.StepRadarEngine
@@ -165,9 +186,22 @@ fun StepRadarScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val density = LocalDensity.current
+    val imeInsets = WindowInsets.ime
+    val isKeyboardOpen by remember(imeInsets, density) {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
+    }
 
     var radarDb by remember {
-        mutableStateOf(RadarLoadedDatabase(unifiedPool = catalog, clubHistoryIndex = emptyMap()))
+        mutableStateOf(
+            RadarLoadedDatabase(
+                unifiedPool = catalog,
+                clubHistoryIndex = emptyMap(),
+                searchIndex = StepRadarEngine.buildSearchIndex(catalog)
+            )
+        )
     }
     var dbReady by remember { mutableStateOf(false) }
     LaunchedEffect(catalog) {
@@ -179,6 +213,7 @@ fun StepRadarScreen(
     val unifiedCatalog = radarDb.unifiedPool
     val clubHistoryIndex = radarDb.clubHistoryIndex
     val fullNameAliases = radarDb.fullNameAliases
+    val searchIndex = radarDb.searchIndex
 
     var mode by remember { mutableStateOf(if (dailyCompletedToday) RadarMode.ARCADE else RadarMode.DAILY) }
     var arcadeRoundKey by remember { mutableIntStateOf(0) }
@@ -205,7 +240,6 @@ fun StepRadarScreen(
     var guesses by remember(mode, arcadeRoundKey) { mutableStateOf<List<RadarGuessRow>>(emptyList()) }
     var revealedPings by remember(mode, arcadeRoundKey) { mutableStateOf<List<RadarScoutPing>>(emptyList()) }
     var freePingUsed by remember(mode, arcadeRoundKey) { mutableStateOf(false) }
-    var query by remember(mode, arcadeRoundKey) { mutableStateOf("") }
     var roundFinished by remember(mode, arcadeRoundKey) { mutableStateOf(false) }
     var roundWon by remember(mode, arcadeRoundKey) { mutableStateOf(false) }
     var revealedByForfeit by remember(mode, arcadeRoundKey) { mutableStateOf(false) }
@@ -219,15 +253,6 @@ fun StepRadarScreen(
     val constraints = remember(guesses) { StepRadarEngine.summarizeConstraints(guesses) }
 
     val guessedIds = remember(guesses) { guesses.map { it.guessedCard.id }.toSet() }
-    val searchResults = remember(unifiedCatalog, query, guessedIds, fullNameAliases) {
-        StepRadarEngine.searchPlayers(
-            pool = unifiedCatalog,
-            query = query,
-            alreadyGuessedIds = guessedIds,
-            fullNameAliases = fullNameAliases,
-            limit = 6
-        )
-    }
 
     val freePingReady = guesses.size >= StepRadarEngine.FREE_PING_AFTER_GUESS && !freePingUsed
     val nextPingAvailable = remember(targetCard, revealedPings) {
@@ -278,7 +303,8 @@ fun StepRadarScreen(
         }
         val updatedGuesses = guesses + provisionalRow.copy(remainingInRange = remaining)
         guesses = updatedGuesses
-        query = ""
+        focusManager.clearFocus()
+        keyboardController?.hide()
 
         val wonNow = picked.id == target.id
         val lostNow = !wonNow && updatedGuesses.size >= StepRadarEngine.MAX_GUESSES
@@ -334,14 +360,22 @@ fun StepRadarScreen(
         StepRadarSonarBackground(isLockedOn = roundWon, modifier = Modifier.fillMaxSize())
 
         // Fixed top workspace (Header + Mode + Search + Actions) + scrollable board underneath
+        val collapseChromeForKeyboard = isKeyboardOpen && !isDailyLockedDone && !roundFinished
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = AppSpacing.PageMargin, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(horizontal = AppSpacing.PageMargin, vertical = if (collapseChromeForKeyboard) 6.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (collapseChromeForKeyboard) 6.dp else 10.dp)
         ) {
+            // 1 & 2. Compact Header + Mode Bar (collapse smoothly when keyboard is open so guesses stay clear)
+            AnimatedVisibility(
+                visible = !collapseChromeForKeyboard,
+                enter = expandVertically(animationSpec = tween(160)) + fadeIn(animationSpec = tween(140)),
+                exit = shrinkVertically(animationSpec = tween(140)) + fadeOut(animationSpec = tween(100))
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // 1. Compact Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -490,6 +524,8 @@ fun StepRadarScreen(
                     }
                 }
             }
+                }
+            }
 
             // 3. Daily Already Completed State (compact card, no giant full-screen bloat)
             if (isDailyLockedDone && targetCard != null) {
@@ -554,157 +590,40 @@ fun StepRadarScreen(
             } else {
                 // 4. Small Mystery Player Card (no-face silhouette) + Pinned Search Bar + Hint & Reveal Actions
                 if (!roundFinished) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MysteryTargetMiniCard(
-                            constraints = constraints,
-                            isDaily = mode == RadarMode.DAILY
-                        )
-
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = CardWhite,
-                            border = BorderStroke(1.4.dp, if (query.isNotEmpty()) OceanTeal else CardBorder),
-                            modifier = Modifier.fillMaxWidth()
+                    Column(verticalArrangement = Arrangement.spacedBy(if (collapseChromeForKeyboard) 6.dp else 8.dp)) {
+                        AnimatedVisibility(
+                            visible = !collapseChromeForKeyboard,
+                            enter = expandVertically(animationSpec = tween(160)) + fadeIn(animationSpec = tween(140)),
+                            exit = shrinkVertically(animationSpec = tween(140)) + fadeOut(animationSpec = tween(100))
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Search footballer",
-                                    tint = OceanTeal,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Box(modifier = Modifier.weight(1f)) {
-                                    if (query.isEmpty()) {
-                                        Text(
-                                            text = if (dbReady) "Search footballer (Guess ${guesses.size + 1}/${StepRadarEngine.MAX_GUESSES})..." else "Loading players...",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = InkMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    BasicTextField(
-                                        value = query,
-                                        onValueChange = { if (dbReady) query = it },
-                                        singleLine = true,
-                                        textStyle = TextStyle(
-                                            color = InkPrimary,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        cursorBrush = SolidColor(OceanTeal),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                                if (query.isNotEmpty()) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Clear",
-                                        tint = InkMuted,
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clickable { query = "" }
-                                    )
-                                }
-                            }
-                        }
-
-                        // Autocomplete Dropdown (right under search, max height bounded so screen stays crisp)
-                        if (searchResults.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = CardWhite,
-                                border = BorderStroke(1.dp, OceanTeal.copy(alpha = 0.45f)),
-                                shadowElevation = 4.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 260.dp)
-                            ) {
-                                LazyColumn {
-                                    items(searchResults, key = { it.id }) { candidate ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { submitGuess(candidate) }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                                ) {
-                                                    Text(
-                                                        text = displayName(candidate),
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = InkPrimary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    if (candidate.id in ownedCardIds) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Star,
-                                                            contentDescription = "Owned",
-                                                            tint = CloseAmber,
-                                                            modifier = Modifier.size(14.dp)
-                                                        )
-                                                    }
-                                                }
-                                                Text(
-                                                    text = "${candidate.club} • ${candidate.league} • ${candidate.nationCode}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = InkMuted,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = candidate.position,
-                                                    style = MonoSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = InkSecondary,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(CardSoft)
-                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                                                )
-                                                Text(
-                                                    text = "${candidate.ovr}",
-                                                    style = MonoSmall,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = OceanTealDark,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .background(OceanTealSoft)
-                                                        .padding(horizontal = 7.dp, vertical = 3.dp)
-                                                )
-                                            }
-                                        }
-                                        HorizontalDivider(color = CardBorder.copy(alpha = 0.6f))
-                                    }
-                                }
-                            }
-                        } else if (query.trim().length >= 2) {
-                            Text(
-                                text = "No footballer found for \"${query.trim()}\".",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkMuted,
-                                modifier = Modifier.padding(horizontal = 4.dp)
+                            MysteryTargetMiniCard(
+                                constraints = constraints,
+                                isDaily = mode == RadarMode.DAILY
                             )
                         }
 
+                        RadarSearchSection(
+                            roundResetKey = mode to arcadeRoundKey,
+                            searchIndex = searchIndex,
+                            guessedIds = guessedIds,
+                            ownedCardIds = ownedCardIds,
+                            fullNameAliases = fullNameAliases,
+                            dbReady = dbReady,
+                            guessNumber = guesses.size + 1,
+                            isKeyboardOpen = isKeyboardOpen,
+                            onDismissKeyboard = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            },
+                            onSelectPlayer = { candidate -> submitGuess(candidate) }
+                        )
+
+                        AnimatedVisibility(
+                            visible = !collapseChromeForKeyboard,
+                            enter = expandVertically(animationSpec = tween(160)) + fadeIn(animationSpec = tween(140)),
+                            exit = shrinkVertically(animationSpec = tween(140)) + fadeOut(animationSpec = tween(100))
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         // Compact Action Row: Hint + Reveal Player
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -820,6 +739,8 @@ fun StepRadarScreen(
                                 }
                             }
                         }
+                            }
+                        }
                     }
                 } else {
                     // Slim post-round bar when user dismissed the result popup to inspect their board
@@ -862,6 +783,11 @@ fun StepRadarScreen(
                 }
 
                 // 5. Compact 1-Line Legend + 5 Column Headers
+                AnimatedVisibility(
+                    visible = !collapseChromeForKeyboard,
+                    enter = expandVertically(animationSpec = tween(160)) + fadeIn(animationSpec = tween(140)),
+                    exit = shrinkVertically(animationSpec = tween(140)) + fadeOut(animationSpec = tween(100))
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -884,6 +810,7 @@ fun StepRadarScreen(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { showGuideDialog = true }
                     )
+                }
                 }
 
                 Row(
@@ -1021,6 +948,221 @@ fun StepRadarScreen(
         }
 
         CelebrationConfettiOverlay(triggerKey = confettiTrigger, modifier = Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun RadarSearchSection(
+    roundResetKey: Any,
+    searchIndex: List<RadarSearchEntry>,
+    guessedIds: Set<Int>,
+    ownedCardIds: Set<Int>,
+    fullNameAliases: Map<Int, String>,
+    dbReady: Boolean,
+    guessNumber: Int,
+    isKeyboardOpen: Boolean,
+    onDismissKeyboard: () -> Unit,
+    onSelectPlayer: (StepCard) -> Unit
+) {
+    var query by remember(roundResetKey) { mutableStateOf("") }
+    var isFocused by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+
+    val searchResults = remember(searchIndex, query, guessedIds) {
+        StepRadarEngine.searchIndexedPlayers(
+            index = searchIndex,
+            query = query,
+            alreadyGuessedIds = guessedIds,
+            limit = 6
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            textStyle = TextStyle(
+                color = InkPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            cursorBrush = SolidColor(OceanTeal),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    val topMatch = searchResults.firstOrNull()
+                    if (topMatch != null) {
+                        query = ""
+                        onSelectPlayer(topMatch)
+                    } else {
+                        onDismissKeyboard()
+                    }
+                }
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester)
+                .onFocusChanged { isFocused = it.isFocused },
+            decorationBox = { innerTextField ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = CardWhite,
+                    border = BorderStroke(
+                        1.4.dp,
+                        if (isFocused || query.isNotEmpty()) OceanTeal else CardBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search footballer",
+                            tint = OceanTeal,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    text = "Search footballer (Guess $guessNumber/${StepRadarEngine.MAX_GUESSES})...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = InkMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            innerTextField()
+                        }
+                        if (query.isNotEmpty()) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear",
+                                tint = InkMuted,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable { query = "" }
+                            )
+                        } else if (isKeyboardOpen) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Hide keyboard",
+                                tint = OceanTeal,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clickable { onDismissKeyboard() }
+                            )
+                        }
+                    }
+                }
+            }
+        )
+
+        // Autocomplete Dropdown (bounded compactly while keyboard is open so previous guesses stay visible)
+        if (searchResults.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardWhite,
+                border = BorderStroke(1.dp, OceanTeal.copy(alpha = 0.45f)),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = if (isKeyboardOpen) 168.dp else 240.dp)
+            ) {
+                LazyColumn {
+                    items(searchResults, key = { it.id }) { candidate ->
+                        val candidateName = fullNameAliases[candidate.id] ?: candidate.name
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    query = ""
+                                    onSelectPlayer(candidate)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = candidateName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InkPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (candidate.id in ownedCardIds) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Star,
+                                            contentDescription = "Owned",
+                                            tint = CloseAmber,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "${candidate.club} • ${candidate.league} • ${candidate.nationCode}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = candidate.position,
+                                    style = MonoSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InkSecondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(CardSoft)
+                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                                Text(
+                                    text = "${candidate.ovr}",
+                                    style = MonoSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = OceanTealDark,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(OceanTealSoft)
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = CardBorder.copy(alpha = 0.6f))
+                    }
+                }
+            }
+        } else if (query.trim().length >= 2) {
+            Text(
+                text = if (!dbReady) {
+                    "Loading full player database..."
+                } else {
+                    "No footballer found for \"${query.trim()}\"."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
     }
 }
 

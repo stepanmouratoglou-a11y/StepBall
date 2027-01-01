@@ -159,6 +159,13 @@ class StepRadarTest {
         assertEquals(1, mbappeSearch.size)
         assertEquals("France", mbappeSearch.first().nationality)
 
+        // Verify pre-indexed fast search matches all queries and excludes already-guessed players
+        assertEquals(4, db.searchIndex.size)
+        assertEquals(1460, StepRadarEngine.searchIndexedPlayers(db.searchIndex, "Bukayo Saka", emptySet()).first().id)
+        assertEquals("Kylian Mbappé", StepRadarEngine.searchIndexedPlayers(db.searchIndex, "mbappe", emptySet()).first().name)
+        assertTrue(StepRadarEngine.searchIndexedPlayers(db.searchIndex, "Bukayo Saka", setOf(1460)).isEmpty())
+        assertEquals("Jude Bellingham", StepRadarEngine.searchIndexedPlayers(db.searchIndex, "bellingham", emptySet()).first().name)
+
         assertTrue(StepRadarEngine.isFamousTarget(sakaCard, db.fullNameAliases))
         assertTrue(StepRadarEngine.isFamousTarget(bellinghamSearch.first(), db.fullNameAliases))
         val obscureCard = card(999, "M. Travers", "Republic of Ireland", "Everton", "Premier League", "GK", 83)

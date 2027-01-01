@@ -81,16 +81,31 @@ data class RadarMasterEntry(
     val trophies: List<String> = emptyList()
 )
 
+data class RadarSearchEntry(
+    val card: StepCard,
+    val nName: String,
+    val nShort: String,
+    val nAlias: String,
+    val nClub: String,
+    val nNat: String,
+    val nameTokens: List<String>
+)
+
 data class RadarLoadedDatabase(
     val unifiedPool: List<StepCard>,
     val clubHistoryIndex: Map<String, Set<String>>,
-    val fullNameAliases: Map<Int, String> = emptyMap()
+    val fullNameAliases: Map<Int, String> = emptyMap(),
+    val searchIndex: List<RadarSearchEntry> = emptyList()
 )
 
 object StepRadarEngine {
     const val MAX_GUESSES = 8
     const val FREE_PING_AFTER_GUESS = 4
     const val PAID_PING_COST_COINS = 25
+
+    private val DIACRITICS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
+    private val NON_ALNUM_SPACE_REGEX = Regex("[^a-z0-9 ]")
+    private val MULTI_SPACE_REGEX = Regex("\\s+")
 
     @Volatile
     private var cachedDb: RadarLoadedDatabase? = null
@@ -123,7 +138,8 @@ object StepRadarEngine {
             return RadarLoadedDatabase(
                 unifiedPool = stepCards,
                 clubHistoryIndex = emptyMap(),
-                fullNameAliases = emptyMap()
+                fullNameAliases = emptyMap(),
+                searchIndex = buildSearchIndex(stepCards, emptyMap())
             )
         }
 
@@ -193,7 +209,8 @@ object StepRadarEngine {
             return RadarLoadedDatabase(
                 unifiedPool = stepCards,
                 clubHistoryIndex = emptyMap(),
-                fullNameAliases = emptyMap()
+                fullNameAliases = emptyMap(),
+                searchIndex = buildSearchIndex(stepCards, emptyMap())
             )
         }
 
@@ -308,8 +325,41 @@ object StepRadarEngine {
         return RadarLoadedDatabase(
             unifiedPool = merged,
             clubHistoryIndex = clubHistory,
-            fullNameAliases = aliases
+            fullNameAliases = aliases,
+            searchIndex = buildSearchIndex(merged, aliases)
         )
+    }
+
+    fun buildSearchIndex(
+        pool: List<StepCard>,
+        fullNameAliases: Map<Int, String> = emptyMap()
+    ): List<RadarSearchEntry> {
+        return pool
+            .sortedByDescending { it.ovr }
+            .map { card ->
+                val nName = normalizeText(card.name)
+                val nShort = normalizeText(card.shortName)
+                val nAlias = fullNameAliases[card.id]?.let { normalizeText(it) }.orEmpty()
+                val nClub = normalizeText(card.club)
+                val nNat = normalizeText(card.nationality)
+                val tokens = buildList {
+                    if (nName.isNotEmpty()) {
+                        nName.split(" ").forEach { if (it.isNotEmpty()) add(it) }
+                    }
+                    if (nAlias.isNotEmpty()) {
+                        nAlias.split(" ").forEach { if (it.isNotEmpty()) add(it) }
+                    }
+                }
+                RadarSearchEntry(
+                    card = card,
+                    nName = nName,
+                    nShort = nShort,
+                    nAlias = nAlias,
+                    nClub = nClub,
+                    nNat = nNat,
+                    nameTokens = tokens
+                )
+            }
     }
 
     /**
@@ -351,9 +401,9 @@ object StepRadarEngine {
     fun normalizeText(raw: String): String {
         val decomposed = Normalizer.normalize(raw.trim().lowercase(), Normalizer.Form.NFD)
         return decomposed
-            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\s+"), " ")
+            .replace(DIACRITICS_REGEX, "")
+            .replace(NON_ALNUM_SPACE_REGEX, " ")
+            .replace(MULTI_SPACE_REGEX, " ")
             .trim()
     }
 
@@ -676,6 +726,76 @@ object StepRadarEngine {
         val base = poolForFilter(catalog, filter, fullNameAliases)
         val candidates = base.filterNot { it.id in excludeIds }.ifEmpty { base }
         return candidates[random.nextInt(candidates.size)]
+    }
+
+    /**
+     * Fast zero-regex, pre-indexed player search. Because [index] is pre-sorted by OVR descending,
+     * collecting into 4 score buckets avoids sorting and per-keystroke normalization entirely.
+     */
+    fun searchIndexedPlayers(
+        index: List<RadarSearchEntry>,
+        query: String,
+        alreadyGuessedIds: Set<Int>,
+        limit: Int = 8
+    ): List<StepCard> {
+        val q = normalizeText(query)
+        if (q.length < 2) return emptyList()
+        val qTokens = q.split(" ").filter { it.isNotBlank() }
+        val hasMultiTokens = qTokens.size >= 2
+        val abbrevPrefix = if (hasMultiTokens) "${qTokens.first().first()} " else null
+        val lastToken = if (hasMultiTokens) qTokens.last() else null
+
+        val bucket5 = ArrayList<StepCard>(limit)
+        val bucket4 = ArrayList<StepCard>(limit)
+        val bucket3 = ArrayList<StepCard>(limit)
+        val bucket1 = ArrayList<StepCard>(limit)
+
+        for (entry in index) {
+            val card = entry.card
+            if (card.id in alreadyGuessedIds) continue
+
+            val score = when {
+                entry.nName.startsWith(q) ||
+                    entry.nShort.startsWith(q) ||
+                    (entry.nAlias.isNotEmpty() && entry.nAlias.startsWith(q)) -> 5
+                entry.nameTokens.any { it.startsWith(q) } ||
+                    (hasMultiTokens &&
+                        entry.nameTokens.size >= 2 &&
+                        abbrevPrefix != null &&
+                        lastToken != null &&
+                        entry.nName.startsWith(abbrevPrefix) &&
+                        entry.nameTokens.any { it.startsWith(lastToken) }) -> 4
+                hasMultiTokens && qTokens.all { tok -> entry.nameTokens.any { it.startsWith(tok) } } -> 4
+                entry.nName.contains(q) ||
+                    entry.nShort.contains(q) ||
+                    (entry.nAlias.isNotEmpty() && entry.nAlias.contains(q)) -> 3
+                entry.nClub.contains(q) || entry.nNat.contains(q) -> 1
+                else -> 0
+            }
+
+            when (score) {
+                5 -> {
+                    if (bucket5.size < limit) bucket5.add(card)
+                    if (bucket5.size >= limit) break
+                }
+                4 -> if (bucket4.size < limit) bucket4.add(card)
+                3 -> if (bucket3.size < limit) bucket3.add(card)
+                1 -> if (bucket1.size < limit) bucket1.add(card)
+            }
+        }
+
+        val result = ArrayList<StepCard>(limit)
+        fun append(bucket: List<StepCard>) {
+            for (c in bucket) {
+                if (result.size >= limit) return
+                result.add(c)
+            }
+        }
+        append(bucket5)
+        append(bucket4)
+        append(bucket3)
+        append(bucket1)
+        return result
     }
 
     fun searchPlayers(
