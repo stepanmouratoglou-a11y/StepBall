@@ -243,6 +243,7 @@ class MainActivity : ComponentActivity() {
                 var showQuizExitDialog by remember { mutableStateOf(false) }
                 var showStepHubExitDialog by remember { mutableStateOf(false) }
                 var activeOnlineRoom by remember { mutableStateOf<OnlineRoomHeader?>(null) }
+                var isOnlineRoomFinished by remember(activeOnlineRoom?.roomCode) { mutableStateOf(false) }
                 var showRoomExitDialog by remember { mutableStateOf(false) }
                 var showStepHubEntrance by remember { mutableStateOf(false) }
                 var showRoadToFinalEntrance by remember { mutableStateOf(false) }
@@ -259,6 +260,7 @@ class MainActivity : ComponentActivity() {
                 var activeAdminPopup by remember { mutableStateOf<AdminCustomPopup?>(null) }
                 var lockedFeaturePopup by remember { mutableStateOf<Triple<String, String, (() -> Unit)?>?>(null) }
                 var activeStepCardMode by remember { mutableStateOf<String?>(null) }
+                var isCurrentStepHubGameFinished by remember(activeStepCardMode) { mutableStateOf(false) }
                 var pendingStepHubPackReveal by remember { mutableStateOf<PackOpenResult?>(null) }
                 var activeTrophyCeremony by remember { mutableStateOf<TrophyNotificationPayload?>(null) }
                 var activeStepCrownsBanner by remember { mutableStateOf<StepCrownsBannerEvent?>(null) }
@@ -351,14 +353,20 @@ class MainActivity : ComponentActivity() {
 
                 BackHandler(enabled = canNavigateBack) {
                     when {
-                        activeOnlineRoom != null -> showRoomExitDialog = true
+                        activeOnlineRoom != null -> {
+                            if (isOnlineRoomFinished) {
+                                activeOnlineRoom?.roomCode?.let { leaveActiveOnlineRoom(it) }
+                            } else {
+                                showRoomExitDialog = true
+                            }
+                        }
                         activeMode != null -> showQuizExitDialog = true
-                        isInRoadToFinal -> showStepHubExitDialog = true
+                        isInRoadToFinal -> isInRoadToFinal = false
                         isInClubBuilder -> isInClubBuilder = false
                         isViewingStepHubLeaderboard -> isViewingStepHubLeaderboard = false
                         isViewingAdminCenter -> isViewingAdminCenter = false
                         activeStepCardMode != null -> {
-                            if (activeStepCardMode == "step_packs") {
+                            if (activeStepCardMode == "step_packs" || isCurrentStepHubGameFinished) {
                                 activeStepCardMode = null
                             } else {
                                 showStepHubExitDialog = true
@@ -524,6 +532,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 fun awardStepHubCrowns(baseReward: Int, wrongAnswers: Int, wonMatch: Boolean) {
+                    if (activeStepCardMode != null) {
+                        isCurrentStepHubGameFinished = true
+                    }
                     val effectiveBase = publicAppControl.liveConfig.applyCrownsEvent(baseReward)
                     val delta = stepCrownsRepository.recordStepHubMatch(
                         baseRewardCrowns = effectiveBase,
@@ -821,6 +832,30 @@ class MainActivity : ComponentActivity() {
                 var liveRoomHeader by remember(activeRoomCode) { mutableStateOf(activeOnlineRoom) }
                 var lastRoomInteractionMs by remember(activeRoomCode) { mutableLongStateOf(System.currentTimeMillis()) }
 
+                fun isOnlineRoomMatchFinished(): Boolean {
+                    val status = liveRoomHeader?.status ?: activeOnlineRoom?.status.orEmpty()
+                    return status == OnlineQuizDuelRepository.STATUS_FINISHED ||
+                        status == TikiTakaOnlineRepository.STATUS_FINISHED ||
+                        status == FindImposterRepository.STATUS_RESULTS
+                }
+
+                fun requestLeaveOnlineRoom() {
+                    val code = activeOnlineRoom?.roomCode ?: return
+                    if (isOnlineRoomMatchFinished()) {
+                        leaveActiveOnlineRoom(code)
+                    } else {
+                        showRoomExitDialog = true
+                    }
+                }
+
+                fun requestLeaveStepHubGame() {
+                    if (activeStepCardMode == "step_packs" || isCurrentStepHubGameFinished) {
+                        activeStepCardMode = null
+                    } else {
+                        showStepHubExitDialog = true
+                    }
+                }
+
                 // Admin startup sweep: automatically purge stale/expired legacy rooms in online_rooms
                 LaunchedEffect(currentUid, stepDorAccountSession.isAdmin) {
                     if (currentUid != null && stepDorAccountSession.isAdmin) {
@@ -841,6 +876,9 @@ class MainActivity : ComponentActivity() {
                         if (header != null) {
                             sawExistingRoom = true
                             liveRoomHeader = header
+                            isOnlineRoomFinished = header.status == OnlineQuizDuelRepository.STATUS_FINISHED ||
+                                header.status == TikiTakaOnlineRepository.STATUS_FINISHED ||
+                                header.status == FindImposterRepository.STATUS_RESULTS
                         } else if (sawExistingRoom) {
                             liveRoomHeader = null
                             showRoomExitDialog = false
@@ -1099,7 +1137,7 @@ class MainActivity : ComponentActivity() {
                                                 modeTitle = chosenMode?.title ?: "Private Room"
                                             )
                                         },
-                                        onLeaveRoom = { showRoomExitDialog = true }
+                                        onLeaveRoom = { requestLeaveOnlineRoom() }
                                     )
                                 }
                                 roomModeId == FindImposterRepository.MODE_ID -> {
@@ -1152,7 +1190,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                         },
-                                        onLeaveRoom = { showRoomExitDialog = true }
+                                        onLeaveRoom = { requestLeaveOnlineRoom() }
                                     )
                                 }
                                 onlineGameModes.any { it.id == roomModeId && it.isQuizDuel } -> {
@@ -1199,7 +1237,7 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
                                         },
-                                        onLeaveRoom = { showRoomExitDialog = true }
+                                        onLeaveRoom = { requestLeaveOnlineRoom() }
                                     )
                                 }
                                 else -> {
@@ -1246,7 +1284,7 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
                                         },
-                                        onLeaveRoom = { showRoomExitDialog = true }
+                                        onLeaveRoom = { requestLeaveOnlineRoom() }
                                     )
                                 }
                             }
@@ -1302,7 +1340,7 @@ class MainActivity : ComponentActivity() {
                                 onStartNewSeasonDraw = {
                                     roadToFinalRepository.startNewSeasonDraw()
                                 },
-                                onBackClick = { showStepHubExitDialog = true }
+                                onBackClick = { isInRoadToFinal = false }
                             )
                         }
                         AppDestination.ClubBuilder -> {
@@ -1613,13 +1651,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onSetCaptainCard = { cardId -> stepCardRepository.setCaptainCard(cardId) },
                                     onTogglePinnedCard = { cardId -> stepCardRepository.togglePinnedCard(cardId) },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_clash" -> StepCardClashScreen(
                                     catalog = stepCardCatalog,
@@ -1651,13 +1683,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_draft" -> StepDraftXiScreen(
                                     catalog = stepCardCatalog,
@@ -1687,13 +1713,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_higher_lower" -> StepHigherLowerScreen(
                                     catalog = stepCardCatalog,
@@ -1717,13 +1737,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_mystery" -> StepMysteryCardScreen(
                                     catalog = stepCardCatalog,
@@ -1749,13 +1763,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_daily_match" -> StepMysteryCardScreen(
                                     catalog = stepCardCatalog,
@@ -1783,13 +1791,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_shootout" -> StepShootoutScreen(
                                     catalog = stepCardCatalog,
@@ -1818,13 +1820,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_radar" -> StepRadarScreen(
                                     catalog = stepCardCatalog,
@@ -1875,13 +1871,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_treble" -> StepTrebleChallengeScreen(
                                     trebleCount = stepHubTrophyState.earned[StepHubTrophyType.CONTINENTAL_TREBLE.id]?.count ?: 0,
@@ -1919,13 +1909,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_gauntlet" -> StepBallonGauntletScreen(
                                     gauntletWins = stepHubTrophyState.earned[StepHubTrophyType.LEGENDS_GAUNTLET.id]?.count ?: 0,
@@ -1964,13 +1948,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_auction" -> StepCareerAuctionScreen(
                                     catalog = stepCardCatalog,
@@ -2003,13 +1981,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_var" -> StepVarRefereeScreen(
                                     goldenWhistleCount = stepHubTrophyState.earned[StepHubTrophyType.GOLDEN_WHISTLE.id]?.count ?: 0,
@@ -2044,13 +2016,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 "step_manager" -> StepTouchlineManagerScreen(
                                     clubState = clubState,
@@ -2083,13 +2049,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = {
-                                        if (destination.modeId == "step_packs") {
-                                            activeStepCardMode = null
-                                        } else {
-                                            showStepHubExitDialog = true
-                                        }
-                                    }
+                                    onBackClick = { requestLeaveStepHubGame() }
                                 )
                                 else -> {
                                     activeStepCardMode = null
@@ -3178,7 +3138,7 @@ class MainActivity : ComponentActivity() {
                             },
                             text = {
                                 Text(
-                                    text = "Are you sure you want to exit? Your current match progress will be lost.",
+                                    text = "Are you sure you want to leave mid-match? Your unfinished round progress won't be saved.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = OnSurfaceVariant
                                 )
@@ -3234,7 +3194,7 @@ class MainActivity : ComponentActivity() {
                             },
                             text = {
                                 Text(
-                                    text = "Are you sure you want to exit? Your progress in this match won't be saved.",
+                                    text = "Are you sure you want to leave mid-match? Your unfinished round progress won't be saved.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = OnSurfaceVariant
                                 )

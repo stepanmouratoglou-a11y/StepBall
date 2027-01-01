@@ -1,5 +1,6 @@
 package com.stepan.stepball.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -795,6 +796,11 @@ fun Top5Screen(
 
     // End-of-round or End-of-3-Round Summary Overlay
     if (roundOver) {
+        if (isSessionFinished) {
+            BackHandler(enabled = true) {
+                onFinish(totalFoundSoFar, totalSlots, earnedXp)
+            }
+        }
         Top5EndDialog(
             question = currentQuestion,
             revealedRanks = revealedRanks,

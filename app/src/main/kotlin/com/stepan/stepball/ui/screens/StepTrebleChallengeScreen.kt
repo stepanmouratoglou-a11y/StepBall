@@ -181,14 +181,13 @@ fun StepTrebleChallengeScreen(
 ) {
     var sessionKey by remember { mutableIntStateOf(0) }
     val questionSet = remember(sessionKey) { buildTrebleRun(Random(System.nanoTime())) }
-    val scrollState = rememberScrollState()
 
     var currentLegIdx by remember(sessionKey) { mutableIntStateOf(0) }
     var questionIdx by remember(sessionKey) { mutableIntStateOf(0) }
     var lives by remember(sessionKey) { mutableIntStateOf(3) }
     var correctCount by remember(sessionKey) { mutableIntStateOf(0) }
     var wrongCount by remember(sessionKey) { mutableIntStateOf(0) }
-    var selectedAnswer by remember(sessionKey, currentLegIdx, questionIdx) { mutableStateOf<String?>(null) }
+    var selectedAnswer by remember(sessionKey) { mutableStateOf<String?>(null) }
     var showingLegBanner by remember(sessionKey) { mutableStateOf<TrebleLeg?>(null) }
     var runFinished by remember(sessionKey) { mutableStateOf(false) }
     var legsCleared by remember(sessionKey) { mutableIntStateOf(0) }
@@ -197,14 +196,9 @@ fun StepTrebleChallengeScreen(
     val activeQuestions = questionSet.legQuestions[activeLeg].orEmpty()
     val currentItem = activeQuestions.getOrNull(questionIdx)
     val currentQuestion = currentItem?.question
-    val questionKey = "${sessionKey}_${currentLegIdx}_${questionIdx}_${currentQuestion?.id.orEmpty()}"
 
-    var timeLeft by remember(questionKey) {
+    var timeLeft by remember(sessionKey) {
         mutableIntStateOf(activeLeg.secondsPerQuestion)
-    }
-
-    LaunchedEffect(questionKey) {
-        runCatching { scrollState.scrollTo(0) }
     }
 
     fun finishRun(cleared: Int, correct: Int, wrong: Int) {
@@ -222,6 +216,26 @@ fun StepTrebleChallengeScreen(
         onRunFinished(highestTrophy, cleared, correct, wrong, xp, coins)
     }
 
+    fun advanceNow() {
+        if (runFinished || showingLegBanner != null) return
+        if (lives <= 0) {
+            finishRun(cleared = legsCleared, correct = correctCount, wrong = wrongCount)
+        } else if (questionIdx + 1 < activeQuestions.size) {
+            selectedAnswer = null
+            timeLeft = activeLeg.secondsPerQuestion
+            questionIdx += 1
+        } else {
+            val newCleared = currentLegIdx + 1
+            legsCleared = newCleared
+            selectedAnswer = null
+            if (newCleared >= 3) {
+                finishRun(cleared = 3, correct = correctCount, wrong = wrongCount)
+            } else {
+                showingLegBanner = activeLeg
+            }
+        }
+    }
+
     fun recordSelection(choice: String?) {
         val q = currentQuestion ?: return
         if (selectedAnswer != null || runFinished || showingLegBanner != null) return
@@ -235,33 +249,14 @@ fun StepTrebleChallengeScreen(
         }
     }
 
-    // Single structured, cancellation-safe state machine:
-    // - When unanswered: ticks down timeLeft and triggers timeout cleanly.
-    // - When answered: holds briefly for reveal feedback, then advances to next Q / Leg / Finish.
-    LaunchedEffect(questionKey, selectedAnswer, showingLegBanner, runFinished) {
-        if (showingLegBanner != null || runFinished || currentQuestion == null) return@LaunchedEffect
-        if (selectedAnswer == null) {
-            while (timeLeft > 0) {
-                delay(1000L)
-                timeLeft -= 1
-            }
-            recordSelection(null)
-        } else {
-            delay(1050L)
-            if (lives <= 0) {
-                finishRun(cleared = legsCleared, correct = correctCount, wrong = wrongCount)
-            } else if (questionIdx + 1 < activeQuestions.size) {
-                questionIdx += 1
-            } else {
-                val newCleared = currentLegIdx + 1
-                legsCleared = newCleared
-                if (newCleared >= 3) {
-                    finishRun(cleared = 3, correct = correctCount, wrong = wrongCount)
-                } else {
-                    showingLegBanner = activeLeg
-                }
-            }
+    // Countdown timer — runs only while unanswered; user taps "Next →" after reading the fact note
+    LaunchedEffect(sessionKey, currentLegIdx, questionIdx, selectedAnswer, showingLegBanner, runFinished) {
+        if (showingLegBanner != null || runFinished || currentQuestion == null || selectedAnswer != null) return@LaunchedEffect
+        while (timeLeft > 0) {
+            delay(1000L)
+            timeLeft -= 1
         }
+        recordSelection(null)
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -393,14 +388,16 @@ fun StepTrebleChallengeScreen(
                 }
             }
 
-            // 3. Scrollable Main Body (plain verticalScroll Column — zero LazyColumn item recycling bugs!)
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            // 3. Per-question freshly keyed ScrollState(0) — never stuck at previous scroll position!
+            key(sessionKey, currentLegIdx, questionIdx, showingLegBanner, runFinished) {
+                val questionScroll = rememberScrollState(initial = 0)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(questionScroll),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 if (runFinished) {
                     val wonTrophy = when (legsCleared) {
                         3 -> StepHubTrophyType.CONTINENTAL_TREBLE
@@ -531,6 +528,8 @@ fun StepTrebleChallengeScreen(
                                 )
                                 Button(
                                     onClick = {
+                                        selectedAnswer = null
+                                        timeLeft = nextLeg.secondsPerQuestion
                                         currentLegIdx = nextLeg.legIndex
                                         questionIdx = 0
                                         showingLegBanner = null
@@ -561,82 +560,83 @@ fun StepTrebleChallengeScreen(
                         timeLeftProvider = { timeLeft }
                     )
 
-                    // Keyed question card + answer buttons (fresh interactive nodes per question, always 100% visible)
-                    key(questionKey) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            RoadChampionshipQuestionCard(
-                                question = currentItem.question,
-                                theme = currentItem.theme,
-                                tier = currentItem.tier,
-                                revealAnswer = selectedAnswer != null,
-                                selectedOption = selectedAnswer
-                            )
+                    // Stable question card + always-enabled answer buttons (guard inside onClick prevents stuck disabled state)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        RoadChampionshipQuestionCard(
+                            question = currentItem.question,
+                            theme = currentItem.theme,
+                            tier = currentItem.tier,
+                            revealAnswer = selectedAnswer != null,
+                            selectedOption = selectedAnswer
+                        )
 
-                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                currentQuestion.options.forEachIndexed { optIdx, option ->
-                                    key(questionKey, optIdx) {
-                                        val isSelected = selectedAnswer == option
-                                        val isCorrect = option == currentQuestion.correctAnswer
-                                        val showState = selectedAnswer != null
-                                        val bg = when {
-                                            showState && isCorrect -> Tertiary95
-                                            showState && isSelected && !isCorrect -> Primary95
-                                            else -> SurfaceContainerLowest
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            currentQuestion.options.forEach { option ->
+                                val isSelected = selectedAnswer == option
+                                val isCorrect = option == currentQuestion.correctAnswer
+                                val showState = selectedAnswer != null
+                                val bg = when {
+                                    showState && isCorrect -> Tertiary95
+                                    showState && isSelected && !isCorrect -> Primary95
+                                    else -> SurfaceContainerLowest
+                                }
+                                val border = when {
+                                    showState && isCorrect -> Tertiary
+                                    showState && isSelected && !isCorrect -> Primary
+                                    else -> OutlineVariant
+                                }
+                                Surface(
+                                    onClick = {
+                                        if (selectedAnswer == null && !runFinished && showingLegBanner == null) {
+                                            recordSelection(option)
                                         }
-                                        val border = when {
-                                            showState && isCorrect -> Tertiary
-                                            showState && isSelected && !isCorrect -> Primary
-                                            else -> OutlineVariant
-                                        }
-                                        Surface(
-                                            onClick = { recordSelection(option) },
-                                            enabled = selectedAnswer == null,
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = bg,
-                                            border = BorderStroke(
-                                                if (showState && (isCorrect || isSelected)) 1.6.dp else 1.dp,
-                                                border
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = bg,
+                                    border = BorderStroke(
+                                        if (showState && (isCorrect || isSelected)) 1.6.dp else 1.dp,
+                                        border
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = option,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = OnSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (showState && isCorrect) {
+                                            Icon(
+                                                Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                tint = Tertiary,
+                                                modifier = Modifier.size(20.dp)
                                             )
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = option,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = OnSurface,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                if (showState && isCorrect) {
-                                                    Icon(
-                                                        Icons.Rounded.CheckCircle,
-                                                        contentDescription = null,
-                                                        tint = Tertiary,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                } else if (showState && isSelected) {
-                                                    Icon(
-                                                        Icons.Rounded.Close,
-                                                        contentDescription = null,
-                                                        tint = Primary,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                }
-                                            }
+                                        } else if (showState && isSelected) {
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                contentDescription = null,
+                                                tint = Primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
                                         }
                                     }
                                 }
+                            }
 
-                                if (selectedAnswer != null && currentQuestion.factNote.isNotBlank()) {
+                            if (selectedAnswer != null) {
+                                if (currentQuestion.factNote.isNotBlank()) {
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
                                         color = Secondary95,
@@ -651,12 +651,33 @@ fun StepTrebleChallengeScreen(
                                         )
                                     }
                                 }
+                                Button(
+                                    onClick = { advanceNow() },
+                                    shape = FullRoundedShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (lives <= 0) Primary else TrebleEmerald,
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                ) {
+                                    Text(
+                                        text = when {
+                                            lives <= 0 -> "View Run Summary →"
+                                            questionIdx + 1 >= activeQuestions.size -> "Finish ${activeLeg.title} →"
+                                            else -> "Next Question →"
+                                        },
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
                 Spacer(Modifier.height(16.dp))
+                }
             }
         }
     }
