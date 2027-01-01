@@ -2,7 +2,6 @@
 .gradle/
 /local.properties
 local.properties
-.idea/
 .kotlin/
 .DS_Store
 Thumbs.db
@@ -42,3 +41,7 @@ admin-desktop/build/
 admin-desktop/.gradle/
 admin-desktop/
 admin-desktop
+scripts/.*_cache.json
+__pycache__/
+*.py[cod]
+.idea/
