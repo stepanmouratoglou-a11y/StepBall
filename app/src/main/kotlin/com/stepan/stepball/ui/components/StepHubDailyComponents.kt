@@ -534,7 +534,7 @@ fun DailyObjectivesChecklistCard(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = obj.spec.type.title,
+                                text = obj.spec.title,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (obj.claimed) OnSurfaceVariant else OnSurface,
@@ -1033,6 +1033,8 @@ fun DailyRotatingVaultDialog(
     coins: Int,
     trophies: Int,
     offers: List<DailyVaultOffer>,
+    canRefreshVault: Boolean = false,
+    onRefreshVault: (suspend () -> Result<String>)? = null,
     onPurchaseOffer: suspend (DailyVaultOffer) -> Result<String>,
     onDismiss: () -> Unit
 ) {
@@ -1041,6 +1043,7 @@ fun DailyRotatingVaultDialog(
     val haptic = LocalHapticFeedback.current
     var activeTab by remember { mutableIntStateOf(0) } // 0 = Daily Shop, 1 = Trophy Perks
     var isBuyingSlot by remember { mutableStateOf<Int?>(null) }
+    var isRefreshing by remember { mutableStateOf(false) }
 
     val resetCountdown = remember { StepHubDailyClock.countdownToResetLabel() }
     val formattedCoins = remember(coins) { NumberFormat.getNumberInstance(Locale.US).format(coins) }
@@ -1204,6 +1207,64 @@ fun DailyRotatingVaultDialog(
                     contentPadding = PaddingValues(vertical = 2.dp)
                 ) {
                     if (activeTab == 0) {
+                        if (onRefreshVault != null) {
+                            item {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFFFFF8E8),
+                                    border = BorderStroke(1.dp, SecondaryContainer)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "6 Rotating Vault Deals",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = OnSurface
+                                            )
+                                            Text(
+                                                text = if (canRefreshVault) "Want fresh picks? Reroll all 6 slots once today" else "Daily reroll used • Resets at midnight",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = OnSurfaceVariant
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Button(
+                                            onClick = {
+                                                if (!canRefreshVault || isRefreshing || coins < 35) return@Button
+                                                isRefreshing = true
+                                                scope.launch {
+                                                    onRefreshVault()
+                                                        .onSuccess { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+                                                        .onFailure { err -> Toast.makeText(context, err.localizedMessage ?: "Need 35 Coins", Toast.LENGTH_SHORT).show() }
+                                                    isRefreshing = false
+                                                }
+                                            },
+                                            enabled = canRefreshVault && coins >= 35 && !isRefreshing,
+                                            shape = FullRoundedShape,
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Secondary,
+                                                contentColor = Color.White
+                                            )
+                                        ) {
+                                            Text(
+                                                text = if (canRefreshVault) "Reroll 35" else "Used",
+                                                style = MonoSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         items(offers.size) { index ->
                             val offer = offers[index]
                             VaultDailyOfferRow(
@@ -1233,49 +1294,73 @@ fun DailyRotatingVaultDialog(
                         }
                     } else {
                         val perks = listOf(
+                            Triple("2x Matchday XP Boost", "Double XP highlight across StepHub sessions", 150),
                             Triple("Road to the Final Pass", "Knockout tournament entry & seasonal cups", 250),
-                            Triple("2x Matchday XP Boost", "Double XP across StepHub games for 24h", 150),
-                            Triple("Golden Profile Crest", "Metallic championship highlight on boards", 500)
+                            Triple("Golden Profile Crest", "Metallic championship highlight on leaderboards", 500),
+                            Triple("Elite Vault Access", "Priority unowned 84+ OVR Star drops in Daily Shop", 1_000),
+                            Triple("Stadium Architect Badge", "Exclusive prestige border on your Identity Club", 2_000),
+                            Triple("Step d'Or Contender Crest", "Elite annual contender status across all leaderboards", 3_500)
                         )
                         items(perks.size) { idx ->
                             val (title, subtitle, cost) = perks[idx]
                             val unlocked = trophies >= cost
+                            val progress = (trophies.toFloat() / cost.toFloat()).coerceIn(0.04f, 1f)
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
                                 color = SurfaceContainerLow,
-                                border = BorderStroke(1.dp, OutlineVariant)
+                                border = BorderStroke(1.dp, if (unlocked) Tertiary.copy(alpha = 0.45f) else OutlineVariant)
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = OnSurface)
-                                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Surface(
-                                        shape = FullRoundedShape,
-                                        color = if (unlocked) Tertiary95 else Secondary95
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            if (unlocked) {
-                                                Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = Tertiary, modifier = Modifier.size(12.dp))
-                                            }
-                                            Text(
-                                                text = "$cost",
-                                                style = MonoSmall,
-                                                color = if (unlocked) Tertiary10 else Secondary10
-                                            )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = OnSurface)
+                                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
                                         }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Surface(
+                                            shape = FullRoundedShape,
+                                            color = if (unlocked) Tertiary95 else Secondary95
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                if (unlocked) {
+                                                    Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = Tertiary, modifier = Modifier.size(12.dp))
+                                                }
+                                                Text(
+                                                    text = if (unlocked) "Unlocked" else "$cost",
+                                                    style = MonoSmall,
+                                                    color = if (unlocked) Tertiary10 else Secondary10
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(FullRoundedShape)
+                                            .background(Color(0xFFE7DFD8))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(progress)
+                                                .fillMaxHeight()
+                                                .clip(FullRoundedShape)
+                                                .background(if (unlocked) Tertiary else Secondary)
+                                        )
                                     }
                                 }
                             }
@@ -1300,6 +1385,7 @@ private fun VaultDailyOfferRow(
         VaultOfferKind.RARE_COSMETIC -> listOf(Color(0xFF6E071B), Color(0xFFC68A1E))
         VaultOfferKind.DISCOUNTED_PACK -> offer.packTier?.gradientColors
             ?: listOf(Color(0xFF4C1D95), Color(0xFF9333EA))
+        VaultOfferKind.MYSTERY_CRATE -> listOf(Color(0xFF065F46), Color(0xFFB57614), Color(0xFF950A1A))
     }
 
     Surface(
@@ -1356,6 +1442,14 @@ private fun VaultDailyOfferRow(
                             imageVector = Icons.Rounded.Style,
                             contentDescription = null,
                             tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    VaultOfferKind.MYSTERY_CRATE -> {
+                        Icon(
+                            imageVector = Icons.Rounded.CardGiftcard,
+                            contentDescription = null,
+                            tint = Color(0xFFFCE39D),
                             modifier = Modifier.size(26.dp)
                         )
                     }

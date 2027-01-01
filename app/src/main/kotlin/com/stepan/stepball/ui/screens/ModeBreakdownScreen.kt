@@ -30,6 +30,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,8 +74,9 @@ fun ModeBreakdownScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val playedModes = userStats.playedModes.sortedByDescending { it.roundsPlayed }
-    val unplayedModes = userStats.modeStats.filter { it.roundsPlayed == 0 }
+    val classicPool = userStats.classicModeStats
+    val playedModes = classicPool.filter { it.roundsPlayed > 0 }.sortedByDescending { it.roundsPlayed }
+    val unplayedModes = classicPool.filter { it.roundsPlayed == 0 }
     val bestMode = playedModes.maxByOrNull { it.accuracyPercent }
     val totalRounds = playedModes.sumOf { it.roundsPlayed }
 
@@ -147,7 +152,7 @@ fun ModeBreakdownScreen(
                         ) {
                             BreakdownSummaryMetric(
                                 label = "Modes played",
-                                value = "${playedModes.size} / ${userStats.modeStats.size}",
+                                value = "${playedModes.size} / ${classicPool.size}",
                                 valueColor = Primary,
                                 modifier = Modifier.weight(1f)
                             )

@@ -51,7 +51,7 @@ class StepHubDailyTest {
         assertEquals(3, specs.size)
         assertEquals(3, specs.map { it.type }.toSet().size)
 
-        val progress = specs.associate { it.type.id to it.type.target }
+        val progress = specs.associate { it.type.id to it.target }
         val state = StepHubDailyState(date = date, objectiveProgress = progress)
         assertEquals(3, state.completedObjectivesCount(date))
         assertTrue(state.canClaimDailyBonusPack(date))
@@ -89,14 +89,17 @@ class StepHubDailyTest {
             unlockedTikiTakaMarks = setOf(TikiTakaMarkStyle.CLASSIC.id),
             purchasedSlotsToday = emptySet()
         )
-        assertEquals(3, offers.size)
+        assertEquals(6, offers.size)
         assertEquals(VaultOfferKind.FEATURED_CARD, offers[0].kind)
-        assertEquals(VaultOfferKind.RARE_COSMETIC, offers[1].kind)
-        assertEquals(VaultOfferKind.DISCOUNTED_PACK, offers[2].kind)
+        assertEquals(VaultOfferKind.FEATURED_CARD, offers[1].kind)
+        assertEquals(VaultOfferKind.RARE_COSMETIC, offers[2].kind)
+        assertEquals(VaultOfferKind.RARE_COSMETIC, offers[3].kind)
+        assertEquals(VaultOfferKind.DISCOUNTED_PACK, offers[4].kind)
+        assertEquals(VaultOfferKind.MYSTERY_CRATE, offers[5].kind)
         val featuredId = offers[0].featuredCard?.id
         assertNotNull(featuredId)
         assertFalse("Featured Vault card should prioritize an unowned player", featuredId in setOf(1, 2, 3))
-        assertTrue("Vault pack should be discounted below original price", offers[2].saleCostCoins < offers[2].originalCostCoins)
+        assertTrue("Vault pack should be discounted below original price", offers[4].saleCostCoins < offers[4].originalCostCoins)
     }
 
     @Test

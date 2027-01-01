@@ -561,10 +561,10 @@ fun MixedQuizScreen(
                                         color = OnSurfaceVariant,
                                         textAlign = TextAlign.Center
                                     )
+                                    val isFiveRow = q.rows.size >= 5
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(275.dp)
                                             .clip(RoundedCornerShape(16.dp))
                                             .background(Color(0xFF0A3A20))
                                     ) {
@@ -572,21 +572,22 @@ fun MixedQuizScreen(
                                             painter = painterResource(id = R.drawable.pitch),
                                             contentDescription = "Football pitch",
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
+                                            modifier = Modifier.matchParentSize()
                                         )
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(Color(0xFF00210C).copy(alpha = 0.22f))
+                                                .matchParentSize()
+                                                .background(Color(0xFF00210C).copy(alpha = 0.24f))
                                         )
                                         Column(
                                             modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                                            verticalArrangement = Arrangement.SpaceBetween
+                                                .fillMaxWidth()
+                                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                                            verticalArrangement = Arrangement.spacedBy(if (isFiveRow) 8.dp else 14.dp)
                                         ) {
                                             q.rows.forEachIndexed { rowIdx, rowPlayers ->
                                                 val kit = if (rowIdx == 0) q.goalkeeperKit else q.outfieldKit
+                                                val maxPillWidth = if (rowPlayers.size <= 2) 118.dp else if (rowPlayers.size == 3) 92.dp else 72.dp
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -597,34 +598,35 @@ fun MixedQuizScreen(
                                                         val revealedMissing = player.isMissing && revealAnswer
                                                         Column(
                                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                                            modifier = Modifier.widthIn(min = 44.dp, max = 68.dp)
+                                                            modifier = Modifier.widthIn(min = 48.dp, max = maxPillWidth)
                                                         ) {
                                                             MixedJerseyGraphic(
                                                                 kit = kit,
                                                                 numberText = if (hiddenMissing) "?" else player.number.toString(),
-                                                                width = 30.dp,
-                                                                height = 28.dp,
+                                                                width = if (isFiveRow) 28.dp else 32.dp,
+                                                                height = if (isFiveRow) 25.dp else 29.dp,
                                                                 fontSizeSp = 9f,
                                                                 isHiddenMissing = hiddenMissing,
                                                                 isRevealedMissing = revealedMissing
                                                             )
                                                             Surface(
-                                                                shape = RoundedCornerShape(4.dp),
+                                                                shape = RoundedCornerShape(5.dp),
                                                                 color = when {
                                                                     hiddenMissing -> SecondaryContainer
                                                                     revealedMissing -> Tertiary
-                                                                    else -> Color(0xFF00210C).copy(alpha = 0.78f)
+                                                                    else -> Color(0xFF00210C).copy(alpha = 0.84f)
                                                                 },
-                                                                modifier = Modifier.padding(top = 1.dp)
+                                                                modifier = Modifier.padding(top = 2.dp)
                                                             ) {
                                                                 Text(
                                                                     text = if (hiddenMissing) "???" else player.shortName,
-                                                                    fontSize = 8.sp,
+                                                                    fontSize = 9.5.sp,
+                                                                    lineHeight = 12.sp,
                                                                     fontWeight = FontWeight.SemiBold,
                                                                     color = if (hiddenMissing) Secondary10 else Color.White,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
-                                                                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                                                 )
                                                             }
                                                         }

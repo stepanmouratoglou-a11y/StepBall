@@ -80,7 +80,9 @@ class UserStatsRepository(
         val id: String,
         val title: String,
         val iconRes: Int,
-        val isPrimaryAccent: Boolean
+        val isPrimaryAccent: Boolean,
+        val isStepHub: Boolean = false,
+        val defaultMaxScore: Int = 10
     )
 
     private val allModes = listOf(
@@ -97,7 +99,19 @@ class UserStatsRepository(
         ModeMeta("score", "Guess The Score", R.drawable.ic_scoreboard, isPrimaryAccent = true),
         ModeMeta("tiki_taka", "Tiki Taka", R.drawable.ic_tiki_taka, isPrimaryAccent = true),
         ModeMeta("find_imposter", "Find the Imposter", R.drawable.ic_impostor, isPrimaryAccent = false),
-        ModeMeta("road_to_final", "Road to the Final", R.drawable.ic_shield, isPrimaryAccent = true)
+        // StepHub Exclusive Arena Modes
+        ModeMeta("road_to_final", "Road to the Final", R.drawable.ic_shield, isPrimaryAccent = true, isStepHub = true, defaultMaxScore = 9),
+        ModeMeta("step_shootout", "StepShootout", R.drawable.ic_scoreboard, isPrimaryAccent = false, isStepHub = true, defaultMaxScore = 5),
+        ModeMeta("step_var", "VAR Referee", R.drawable.ic_pitch, isPrimaryAccent = true, isStepHub = true, defaultMaxScore = 10),
+        ModeMeta("step_manager", "Touchline Manager", R.drawable.ic_stadium, isPrimaryAccent = false, isStepHub = true, defaultMaxScore = 3),
+        ModeMeta("step_radar", "StepRadar", R.drawable.ic_account, isPrimaryAccent = true, isStepHub = true, defaultMaxScore = 8),
+        ModeMeta("step_treble", "The Treble Challenge", R.drawable.ic_shield, isPrimaryAccent = false, isStepHub = true, defaultMaxScore = 12),
+        ModeMeta("step_gauntlet", "Step d'Or Gauntlet", R.drawable.ic_mixed, isPrimaryAccent = true, isStepHub = true, defaultMaxScore = 10),
+        ModeMeta("step_auction", "Career Auction", R.drawable.ic_transfer, isPrimaryAccent = false, isStepHub = true, defaultMaxScore = 5),
+        ModeMeta("step_clash", "StepCard Clash", R.drawable.ic_tiki_taka, isPrimaryAccent = true, isStepHub = true, defaultMaxScore = 5),
+        ModeMeta("step_draft", "StepDraft XI", R.drawable.ic_pitch, isPrimaryAccent = false, isStepHub = true, defaultMaxScore = 5),
+        ModeMeta("step_higher_lower", "Higher or Lower", R.drawable.ic_top_5, isPrimaryAccent = true, isStepHub = true, defaultMaxScore = 15),
+        ModeMeta("step_mystery", "Mystery StepCard", R.drawable.ic_impostor, isPrimaryAccent = false, isStepHub = true, defaultMaxScore = 5)
     )
 
     /**
@@ -477,6 +491,10 @@ class UserStatsRepository(
      * via a transaction (reading the latest remote `xp`, `streakDays`, etc. first so Console
      * or multi-device updates are never overwritten).
      */
+    @Volatile
+    var activeLiveConfig: com.stepan.stepball.model.AdminLiveConfig =
+        com.stepan.stepball.model.AdminLiveConfig()
+
     suspend fun recordGameResult(
         modeId: String,
         correctAnswers: Int,
@@ -489,12 +507,14 @@ class UserStatsRepository(
     ): GameRecordOutcome {
         val today = LocalDate.now()
         val todayStr = today.toString()
-        val matchCoinsEarned = coinRewardOverride
+        val effectiveXpEarned = activeLiveConfig.applyXpMultiplier(xpEarned)
+        val baseCoinsEarned = coinRewardOverride
             ?: ((correctAnswers * 10) +
                 if (totalQuestions > 0 && correctAnswers * 10 >= totalQuestions * 7) 40 else 0)
+        val matchCoinsEarned = activeLiveConfig.applyCoinsMultiplier(baseCoinsEarned)
 
         var finalOutcome = GameRecordOutcome(
-            xpAwarded = xpEarned,
+            xpAwarded = effectiveXpEarned,
             coinsAwarded = matchCoinsEarned,
             alreadyClaimedToday = false
         )
@@ -504,7 +524,7 @@ class UserStatsRepository(
             val localResolution = resolveOfflineDailyReward(
                 modeId = modeId,
                 isOfflineMode = isOfflineMode,
-                xpEarned = xpEarned,
+                xpEarned = effectiveXpEarned,
                 coinsEarned = matchCoinsEarned,
                 storedDate = prefs[Keys.DAILY_REWARD_DATE],
                 storedModes = parseModeSet(prefs[Keys.DAILY_REWARDED_MODES]),
@@ -566,7 +586,7 @@ class UserStatsRepository(
                     val remoteResolution = resolveOfflineDailyReward(
                         modeId = modeId,
                         isOfflineMode = isOfflineMode,
-                        xpEarned = xpEarned,
+                        xpEarned = effectiveXpEarned,
                         coinsEarned = matchCoinsEarned,
                         storedDate = remoteStoredDate,
                         storedModes = remoteStoredModes,
@@ -780,11 +800,12 @@ class UserStatsRepository(
                 id = meta.id,
                 title = meta.title,
                 bestScore = best,
-                maxScore = 10,
+                maxScore = meta.defaultMaxScore,
                 roundsPlayed = rounds,
                 accuracyPercent = modeAcc,
                 iconRes = meta.iconRes,
-                isPrimaryAccent = meta.isPrimaryAccent
+                isPrimaryAccent = meta.isPrimaryAccent,
+                isStepHub = meta.isStepHub
             )
         }
 
@@ -921,22 +942,24 @@ class UserStatsRepository(
                     id = meta.id,
                     title = meta.title,
                     bestScore = best,
-                    maxScore = 10,
+                    maxScore = meta.defaultMaxScore,
                     roundsPlayed = rounds,
                     accuracyPercent = modeAcc,
                     iconRes = meta.iconRes,
-                    isPrimaryAccent = meta.isPrimaryAccent
+                    isPrimaryAccent = meta.isPrimaryAccent,
+                    isStepHub = meta.isStepHub
                 )
             } else {
                 localFallback.modeStats.getOrNull(idx) ?: ModeStat(
                     id = meta.id,
                     title = meta.title,
                     bestScore = 0,
-                    maxScore = 10,
+                    maxScore = meta.defaultMaxScore,
                     roundsPlayed = 0,
                     accuracyPercent = 0,
                     iconRes = meta.iconRes,
-                    isPrimaryAccent = meta.isPrimaryAccent
+                    isPrimaryAccent = meta.isPrimaryAccent,
+                    isStepHub = meta.isStepHub
                 )
             }
         }

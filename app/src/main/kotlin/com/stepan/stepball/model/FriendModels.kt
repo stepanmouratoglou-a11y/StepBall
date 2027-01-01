@@ -10,7 +10,8 @@ data class FriendEntry(
     val accentIndex: Int = 0,
     val profilePhotoData: String? = null,
     val isOnline: Boolean = false,
-    val lastActiveAt: Long = 0L
+    val lastActiveAt: Long = 0L,
+    val latestTrophyAward: TrophyNotificationPayload? = null
 )
 
 data class FriendFullProfile(
@@ -38,7 +39,11 @@ data class FriendFullProfile(
     val identityClub: MyClubState? = null,
     val unlockedCardIds: List<Int> = emptyList(),
     val pinnedCardIds: List<Int> = emptyList(),
-    val captainCardId: Int? = null
+    val captainCardId: Int? = null,
+    val trophyCabinet: StepHubTrophyState = StepHubTrophyState(),
+    val stepCrownsState: StepCrownsState = StepCrownsState(),
+    val stepHubModeStats: List<ModeStat> = emptyList(),
+    val stepCardStats: StepCardCollectionState = StepCardCollectionState()
 )
 
 data class FriendRequest(

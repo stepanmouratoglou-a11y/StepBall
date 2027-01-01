@@ -116,8 +116,19 @@ class StepCrownsRepository(
                     val docSeason = rawSeason ?: activeSeason
                     val docGames = readIntField(doc, FIELD_GAMES_PLAYED)
                     val rawCrowns = readCrownsField(doc)
+                    val rawAllTime = maxOf(readIntField(doc, FIELD_ALL_TIME_CROWNS), rawCrowns)
+                    val currentYear = LocalDate.now().year
+                    val seasonYearFromId = rawSeason?.substringBefore("-")?.toIntOrNull()?.takeIf { it >= 2024 }
+                    val rawAnnualYear = readIntField(doc, FIELD_ANNUAL_YEAR).let {
+                        if (it >= 2024) it else seasonYearFromId ?: currentYear
+                    }
+                    val rawAnnual = readIntField(doc, FIELD_ANNUAL_CROWNS).let {
+                        if (it > 0) it else maxOf(rawAllTime, rawCrowns)
+                    }
+                    val rawPrevYear = readIntField(doc, FIELD_PREV_YEAR)
+                    val rawPrevYearCrowns = readIntField(doc, FIELD_PREV_YEAR_CROWNS)
                     val inCurrentSeason = docSeason == activeSeason && (docGames > 0 || rawCrowns > 0)
-                    if (!inCurrentSeason && !isMe) return@mapNotNull null
+                    if (!inCurrentSeason && rawAllTime <= 0 && rawAnnual <= 0 && !isMe) return@mapNotNull null
 
                     val effectiveCrowns = if (docSeason == activeSeason) rawCrowns.coerceAtLeast(0) else 0
                     val effectiveLocked = if (docSeason == activeSeason) {
@@ -139,6 +150,11 @@ class StepCrownsRepository(
                         username = username,
                         initials = initials,
                         crowns = effectiveCrowns,
+                        allTimeCrowns = rawAllTime,
+                        annualCrowns = if (rawAnnualYear == currentYear) maxOf(rawAnnual, effectiveCrowns) else rawAnnual,
+                        annualCrownsYear = rawAnnualYear,
+                        previousYearCrowns = rawPrevYearCrowns,
+                        previousYear = rawPrevYear,
                         legendaryLocked = effectiveLocked,
                         winStreak = if (docSeason == activeSeason) readIntField(doc, FIELD_WIN_STREAK) else 0,
                         gamesPlayed = if (docSeason == activeSeason) docGames else 0,
@@ -196,22 +212,39 @@ class StepCrownsRepository(
             }
     }
 
-    private fun loadLocal(): StepCrownsState = StepCrownsState(
-        crowns = prefs.getInt(KEY_CROWNS, 0).coerceAtLeast(0),
-        seasonId = prefs.getString(KEY_SEASON_ID, null)?.takeIf { it.isNotBlank() }
-            ?: StepCrownSeasonClock.currentSeasonId(),
-        seasonPeakCrowns = prefs.getInt(KEY_PEAK_CROWNS, 0).coerceAtLeast(0),
-        legendaryLocked = prefs.getBoolean(KEY_LEGENDARY_LOCKED, false),
-        winStreak = prefs.getInt(KEY_WIN_STREAK, 0).coerceAtLeast(0),
-        dailyFirstWinDate = prefs.getString(KEY_DAILY_SURGE_DATE, null).orEmpty(),
-        dailyShieldDate = prefs.getString(KEY_DAILY_SHIELD_DATE, null).orEmpty(),
-        gamesPlayed = prefs.getInt(KEY_GAMES_PLAYED, 0).coerceAtLeast(0),
-        previousSeasonBestTitle = prefs.getString(KEY_PREV_BEST_TITLE, null).orEmpty()
-    )
+    private fun loadLocal(): StepCrownsState {
+        val seasonCrowns = prefs.getInt(KEY_CROWNS, 0).coerceAtLeast(0)
+        val storedAllTime = prefs.getInt(KEY_ALL_TIME_CROWNS, seasonCrowns).coerceAtLeast(seasonCrowns)
+        val currentYear = LocalDate.now().year
+        val annualYear = prefs.getInt(KEY_ANNUAL_YEAR, currentYear).let { if (it >= 2024) it else currentYear }
+        val storedAnnual = prefs.getInt(KEY_ANNUAL_CROWNS, storedAllTime).coerceAtLeast(seasonCrowns)
+        return StepCrownsState(
+            crowns = seasonCrowns,
+            allTimeCrowns = storedAllTime,
+            annualCrowns = storedAnnual,
+            annualCrownsYear = annualYear,
+            previousYearCrowns = prefs.getInt(KEY_PREV_YEAR_CROWNS, 0).coerceAtLeast(0),
+            previousYear = prefs.getInt(KEY_PREV_YEAR, 0).coerceAtLeast(0),
+            seasonId = prefs.getString(KEY_SEASON_ID, null)?.takeIf { it.isNotBlank() }
+                ?: StepCrownSeasonClock.currentSeasonId(),
+            seasonPeakCrowns = prefs.getInt(KEY_PEAK_CROWNS, 0).coerceAtLeast(0),
+            legendaryLocked = prefs.getBoolean(KEY_LEGENDARY_LOCKED, false),
+            winStreak = prefs.getInt(KEY_WIN_STREAK, 0).coerceAtLeast(0),
+            dailyFirstWinDate = prefs.getString(KEY_DAILY_SURGE_DATE, null).orEmpty(),
+            dailyShieldDate = prefs.getString(KEY_DAILY_SHIELD_DATE, null).orEmpty(),
+            gamesPlayed = prefs.getInt(KEY_GAMES_PLAYED, 0).coerceAtLeast(0),
+            previousSeasonBestTitle = prefs.getString(KEY_PREV_BEST_TITLE, null).orEmpty()
+        )
+    }
 
     private fun persistLocal(state: StepCrownsState, ownerUid: String? = boundUid) {
         val editor = prefs.edit()
             .putInt(KEY_CROWNS, state.crowns)
+            .putInt(KEY_ALL_TIME_CROWNS, maxOf(state.allTimeCrowns, state.crowns))
+            .putInt(KEY_ANNUAL_CROWNS, state.annualCrowns)
+            .putInt(KEY_ANNUAL_YEAR, state.annualCrownsYear)
+            .putInt(KEY_PREV_YEAR_CROWNS, state.previousYearCrowns)
+            .putInt(KEY_PREV_YEAR, state.previousYear)
             .putString(KEY_SEASON_ID, state.seasonId)
             .putInt(KEY_PEAK_CROWNS, state.seasonPeakCrowns)
             .putBoolean(KEY_LEGENDARY_LOCKED, state.legendaryLocked)
@@ -237,6 +270,11 @@ class StepCrownsRepository(
         const val DAILY_SHIELD_MAX_SAVE = 20
 
         const val FIELD_CROWNS = "stepCrowns"
+        const val FIELD_ALL_TIME_CROWNS = "allTimeStepCrowns"
+        const val FIELD_ANNUAL_CROWNS = "annualStepCrowns"
+        const val FIELD_ANNUAL_YEAR = "annualStepCrownsYear"
+        const val FIELD_PREV_YEAR_CROWNS = "previousYearStepCrowns"
+        const val FIELD_PREV_YEAR = "previousStepCrownsYear"
         const val FIELD_TROPHIES = "trophies"
         private val CROWN_FIELD_KEYS = listOf("stepCrowns", "StepCrowns", "step_crowns", "crowns", "Crowns")
         const val FIELD_SEASON_ID = "stepCrownsSeasonId"
@@ -252,6 +290,11 @@ class StepCrownsRepository(
         private const val PREFS_NAME = "stepball_step_crowns"
         private const val KEY_OWNER_UID = "owner_uid"
         private const val KEY_CROWNS = "crowns"
+        private const val KEY_ALL_TIME_CROWNS = "all_time_crowns"
+        private const val KEY_ANNUAL_CROWNS = "annual_crowns"
+        private const val KEY_ANNUAL_YEAR = "annual_crowns_year"
+        private const val KEY_PREV_YEAR_CROWNS = "prev_year_crowns"
+        private const val KEY_PREV_YEAR = "prev_year"
         private const val KEY_SEASON_ID = "season_id"
         private const val KEY_PEAK_CROWNS = "peak_crowns"
         private const val KEY_LEGENDARY_LOCKED = "legendary_locked"
@@ -273,8 +316,18 @@ class StepCrownsRepository(
             val prevPeak = maxOf(state.crowns, state.seasonPeakCrowns)
             val prevTitle = if (prevPeak > 0) StepCrownDivision.forCrowns(prevPeak, state.legendaryLocked).title else state.previousSeasonBestTitle
             val startCrowns = StepCrownDivision.softResetCrownsForPreviousPeak(prevPeak)
+            val seasonYear = currentSeason.substringBefore("-").toIntOrNull() ?: LocalDate.now().year
+            val crossedNewYear = seasonYear > state.annualCrownsYear
+            val nextPrevYear = if (crossedNewYear) state.annualCrownsYear else state.previousYear
+            val nextPrevYearCrowns = if (crossedNewYear) maxOf(state.annualCrowns, prevPeak) else state.previousYearCrowns
+            val nextAnnualCrowns = if (crossedNewYear) startCrowns else maxOf(state.annualCrowns, prevPeak)
             return StepCrownsState(
                 crowns = startCrowns,
+                allTimeCrowns = maxOf(state.allTimeCrowns, prevPeak),
+                annualCrowns = nextAnnualCrowns,
+                annualCrownsYear = seasonYear,
+                previousYearCrowns = nextPrevYearCrowns,
+                previousYear = nextPrevYear,
                 seasonId = currentSeason,
                 seasonPeakCrowns = startCrowns,
                 legendaryLocked = false,
@@ -337,8 +390,22 @@ class StepCrownsRepository(
             val nextLegendaryLocked = active.legendaryLocked || finalCrowns >= legendaryFloor
             val newDivision = StepCrownDivision.forCrowns(finalCrowns, nextLegendaryLocked)
 
+            val netDelta = finalCrowns - oldCrowns
+            val gained = netDelta.coerceAtLeast(0)
+            val nextAllTime = (maxOf(active.allTimeCrowns, oldCrowns) + gained)
+                .coerceAtLeast(finalCrowns)
+            val currentYear = currentSeason.substringBefore("-").toIntOrNull() ?: LocalDate.now().year
+            val nextAnnual = if (active.annualCrownsYear == currentYear) {
+                (maxOf(active.annualCrowns, oldCrowns) + gained).coerceAtLeast(finalCrowns)
+            } else {
+                finalCrowns
+            }
+
             val updated = active.copy(
                 crowns = finalCrowns,
+                allTimeCrowns = nextAllTime,
+                annualCrowns = nextAnnual,
+                annualCrownsYear = currentYear,
                 seasonPeakCrowns = maxOf(active.seasonPeakCrowns, finalCrowns),
                 legendaryLocked = nextLegendaryLocked,
                 winStreak = nextWinStreak,
@@ -367,6 +434,11 @@ class StepCrownsRepository(
 
         fun toFirestoreFields(state: StepCrownsState): Map<String, Any> = hashMapOf(
             FIELD_CROWNS to state.crowns,
+            FIELD_ALL_TIME_CROWNS to maxOf(state.allTimeCrowns, state.crowns),
+            FIELD_ANNUAL_CROWNS to maxOf(state.annualCrowns, state.crowns),
+            FIELD_ANNUAL_YEAR to state.annualCrownsYear,
+            FIELD_PREV_YEAR_CROWNS to state.previousYearCrowns,
+            FIELD_PREV_YEAR to state.previousYear,
             FIELD_TROPHIES to state.crowns,
             FIELD_SEASON_ID to state.seasonId,
             FIELD_PEAK_CROWNS to state.seasonPeakCrowns,
@@ -421,11 +493,22 @@ class StepCrownsRepository(
 
         fun fromFirestoreFields(doc: com.google.firebase.firestore.DocumentSnapshot): StepCrownsState {
             val crownsVal = readCrownsField(doc)
+            val allTimeVal = maxOf(readIntField(doc, FIELD_ALL_TIME_CROWNS), crownsVal)
+            val currentYear = LocalDate.now().year
+            val annualYear = readIntField(doc, FIELD_ANNUAL_YEAR).let { if (it >= 2024) it else currentYear }
+            val annualVal = readIntField(doc, FIELD_ANNUAL_CROWNS).let {
+                if (it > 0) maxOf(it, crownsVal) else allTimeVal
+            }
             val peakVal = maxOf(readIntField(doc, FIELD_PEAK_CROWNS), crownsVal)
             val locked = (doc.getBoolean(FIELD_LEGENDARY_LOCKED) ?: false) ||
                 crownsVal >= StepCrownDivision.LEGENDARY.minCrowns
             return StepCrownsState(
                 crowns = crownsVal,
+                allTimeCrowns = allTimeVal,
+                annualCrowns = annualVal,
+                annualCrownsYear = annualYear,
+                previousYearCrowns = readIntField(doc, FIELD_PREV_YEAR_CROWNS),
+                previousYear = readIntField(doc, FIELD_PREV_YEAR),
                 seasonId = doc.getString(FIELD_SEASON_ID)?.takeIf { it.isNotBlank() }
                     ?: StepCrownSeasonClock.currentSeasonId(),
                 seasonPeakCrowns = peakVal,

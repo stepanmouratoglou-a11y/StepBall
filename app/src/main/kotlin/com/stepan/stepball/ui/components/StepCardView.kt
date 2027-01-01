@@ -803,6 +803,36 @@ fun StepCardModeEntranceOverlay(
             listOf(Color(0xFF020C14), Color(0xFF0E7490), Color(0xFF059669), Color(0xFF155E75)),
             Color(0xFF67E8F9)
         )
+        "step_treble" -> Quad(
+            "The Treble Challenge",
+            "LEAGUE • DOMESTIC CUP • CHAMPIONS FINAL",
+            listOf(Color(0xFF042F2E), Color(0xFF047857), Color(0xFFB45309), Color(0xFF1E293B)),
+            Color(0xFFFCE39D)
+        )
+        "step_gauntlet" -> Quad(
+            "Step d'Or Gauntlet",
+            "10 ERAS • 10-SECOND LEGENDS BOSS ROUNDS",
+            listOf(Color(0xFF2B0711), Color(0xFF881337), Color(0xFFB57614), Color(0xFF451A03)),
+            Color(0xFFFDE68A)
+        )
+        "step_auction" -> Quad(
+            "Career Auction",
+            "€150M BUDGET • OUTBID RIVALS FOR 81+ OVR",
+            listOf(Color(0xFF2D0A1B), Color(0xFF701A3C), Color(0xFF9A3412), Color(0xFFB57614)),
+            Color(0xFFFCD34D)
+        )
+        "step_var" -> Quad(
+            "VAR Referee",
+            "CALL IT LIVE • OFFSIDE LINES & PENALTIES",
+            listOf(Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF0284C7), Color(0xFFB45309)),
+            Color(0xFFBAE6FD)
+        )
+        "step_manager" -> Quad(
+            "Touchline Manager",
+            "90 MINUTES IN 60S • REAL-TIME TACTICS",
+            listOf(Color(0xFF052E16), Color(0xFF065F46), Color(0xFF0F766E), Color(0xFFB45309)),
+            Color(0xFFA7F3D0)
+        )
         else -> Quad(
             "Mystery StepCard",
             "5 MASKED FOOTBALLERS • DECODE THE STATS",

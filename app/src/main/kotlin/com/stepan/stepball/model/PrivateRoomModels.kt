@@ -7,7 +7,9 @@ package com.stepan.stepball.model
 data class OnlineRoomHeader(
     val roomCode: String = "",
     val modeId: String = "",
-    val status: String = ""
+    val status: String = "",
+    val hostUid: String = "",
+    val hostLastActiveAtMs: Long = 0L
 )
 
 /**

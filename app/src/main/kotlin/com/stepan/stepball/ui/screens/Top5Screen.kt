@@ -116,8 +116,16 @@ import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import com.stepan.stepball.ui.theme.Surface as SurfaceBg
 
-private const val TOP5_DURATION_SECONDS = 60
+private const val TOP5_DURATION_SECONDS = 150 // 2 minutes 30 seconds across 3 rounds
+private const val TOP5_TOTAL_ROUNDS = 3
 private const val TOP5_MAX_STRIKES = 3
+
+private fun formatTop5Timer(seconds: Int): String {
+    val safe = seconds.coerceAtLeast(0)
+    val mins = safe / 60
+    val secs = safe % 60
+    return "$mins:${secs.toString().padStart(2, '0')}"
+}
 
 private data class GuessFeedback(
     val isHit: Boolean,
@@ -143,14 +151,20 @@ fun Top5Screen(
     val isOnlineDuel = onProgressUpdate != null
 
     var playAgainCounter by remember { mutableIntStateOf(0) }
-    val currentQuestion: Top5Question = remember(roundSeed, playAgainCounter) {
+    val sessionQuestions: List<Top5Question> = remember(roundSeed, playAgainCounter) {
         val random = if (roundSeed != null && playAgainCounter == 0) {
             Random(roundSeed)
         } else {
             Random(System.nanoTime())
         }
-        generateTop5Round(count = 1, random = random).first()
+        generateTop5Round(count = TOP5_TOTAL_ROUNDS, random = random)
     }
+    var roundIndex by remember(roundSeed, playAgainCounter) { mutableIntStateOf(0) }
+    var cumulativeFound by remember(roundSeed, playAgainCounter) { mutableIntStateOf(0) }
+    var timeLeft by remember(roundSeed, playAgainCounter) { mutableIntStateOf(TOP5_DURATION_SECONDS) }
+
+    val totalRounds = sessionQuestions.size.coerceAtLeast(1)
+    val currentQuestion: Top5Question = sessionQuestions.getOrElse(roundIndex) { sessionQuestions.first() }
 
     var searchPool by remember { mutableStateOf(buildTop5SearchPool()) }
     LaunchedEffect(Unit) {
@@ -170,17 +184,19 @@ fun Top5Screen(
         }
     }
 
-    var searchQuery by remember(currentQuestion.id, playAgainCounter) { mutableStateOf("") }
-    var revealedRanks by remember(currentQuestion.id, playAgainCounter) { mutableStateOf<Set<Int>>(emptySet()) }
-    var guessedNames by remember(currentQuestion.id, playAgainCounter) { mutableStateOf<Set<String>>(emptySet()) }
-    var strikes by remember(currentQuestion.id, playAgainCounter) { mutableIntStateOf(0) }
-    var timeLeft by remember(currentQuestion.id, playAgainCounter) { mutableIntStateOf(TOP5_DURATION_SECONDS) }
-    var hintUsed by remember(currentQuestion.id, playAgainCounter) { mutableStateOf(false) }
-    var feedback by remember(currentQuestion.id, playAgainCounter) { mutableStateOf<GuessFeedback?>(null) }
-    var roundEndedReason by remember(currentQuestion.id, playAgainCounter) { mutableStateOf<String?>(null) }
+    var searchQuery by remember(currentQuestion.id, playAgainCounter, roundIndex) { mutableStateOf("") }
+    var revealedRanks by remember(currentQuestion.id, playAgainCounter, roundIndex) { mutableStateOf<Set<Int>>(emptySet()) }
+    var guessedNames by remember(currentQuestion.id, playAgainCounter, roundIndex) { mutableStateOf<Set<String>>(emptySet()) }
+    var strikes by remember(currentQuestion.id, playAgainCounter, roundIndex) { mutableIntStateOf(0) }
+    var hintUsed by remember(currentQuestion.id, playAgainCounter, roundIndex) { mutableStateOf(false) }
+    var feedback by remember(currentQuestion.id, playAgainCounter, roundIndex) { mutableStateOf<GuessFeedback?>(null) }
+    var roundEndedReason by remember(currentQuestion.id, playAgainCounter, roundIndex) { mutableStateOf<String?>(null) }
 
     val roundOver = roundEndedReason != null
-    val xpPerHit = (xpReward / 5).coerceAtLeast(1)
+    val isSessionFinished = roundOver && (roundIndex + 1 >= totalRounds || roundEndedReason == "timeout")
+    val totalFoundSoFar = cumulativeFound + revealedRanks.size
+    val totalSlots = totalRounds * 5
+    val xpPerHit = (xpReward / totalSlots.coerceAtLeast(1)).coerceAtLeast(1)
 
     val searchMatches = remember(searchQuery, searchPool, guessedNames) {
         searchTop5Players(
@@ -191,12 +207,12 @@ fun Top5Screen(
         )
     }
 
-    LaunchedEffect(revealedRanks.size, strikes) {
-        onProgressUpdate?.invoke(revealedRanks.size, revealedRanks.size)
+    LaunchedEffect(totalFoundSoFar, strikes) {
+        onProgressUpdate?.invoke(totalFoundSoFar, totalFoundSoFar)
     }
 
-    // Countdown timer
-    LaunchedEffect(currentQuestion.id, playAgainCounter, roundOver) {
+    // Shared 2:30 countdown timer across all 3 rounds (pauses during between-round summary)
+    LaunchedEffect(playAgainCounter, roundIndex, roundOver) {
         if (roundOver) return@LaunchedEffect
         while (timeLeft > 0) {
             delay(1000L)
@@ -264,10 +280,10 @@ fun Top5Screen(
 
     val earnedXp = if (isPracticeMode) {
         0
-    } else if (revealedRanks.size >= currentQuestion.entries.size) {
+    } else if (totalFoundSoFar >= totalSlots) {
         xpReward
     } else {
-        revealedRanks.size * xpPerHit
+        totalFoundSoFar * xpPerHit
     }
 
     Column(
@@ -306,7 +322,7 @@ fun Top5Screen(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "Top 5",
+                    text = "Top 5 • Round ${roundIndex + 1} / $totalRounds",
                     style = MaterialTheme.typography.labelSmall,
                     color = OnSurfaceVariant
                 )
@@ -328,8 +344,8 @@ fun Top5Screen(
                 )
                 Surface(
                     shape = FullRoundedShape,
-                    color = if (timeLeft <= 10) ErrorContainer else Secondary95,
-                    border = BorderStroke(1.dp, if (timeLeft <= 10) Error else OutlineVariant)
+                    color = if (timeLeft <= 20) ErrorContainer else Secondary95,
+                    border = BorderStroke(1.dp, if (timeLeft <= 20) Error else OutlineVariant)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -339,13 +355,13 @@ fun Top5Screen(
                         Icon(
                             imageVector = Icons.Rounded.Timer,
                             contentDescription = null,
-                            tint = if (timeLeft <= 10) Error else Secondary,
+                            tint = if (timeLeft <= 20) Error else Secondary,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "${timeLeft}s",
+                            text = formatTop5Timer(timeLeft),
                             style = MonoSmall,
-                            color = if (timeLeft <= 10) OnErrorContainer else Secondary10
+                            color = if (timeLeft <= 20) OnErrorContainer else Secondary10
                         )
                     }
                 }
@@ -360,7 +376,7 @@ fun Top5Screen(
                 .padding(top = AppSpacing.GutterMd, bottom = AppSpacing.GutterMd)
                 .height(8.dp)
                 .clip(FullRoundedShape),
-            color = if (timeLeft <= 10) Error else Tertiary,
+            color = if (timeLeft <= 20) Error else Tertiary,
             trackColor = SurfaceContainerHigh,
             strokeCap = StrokeCap.Round,
             gapSize = 0.dp,
@@ -777,7 +793,7 @@ fun Top5Screen(
         }
     }
 
-    // End-of-round Summary Overlay
+    // End-of-round or End-of-3-Round Summary Overlay
     if (roundOver) {
         Top5EndDialog(
             question = currentQuestion,
@@ -787,16 +803,24 @@ fun Top5Screen(
             isPracticeMode = isPracticeMode,
             reason = roundEndedReason.orEmpty(),
             isOnlineDuel = isOnlineDuel,
-            onPlayAgain = {
-                if (isOnlineDuel) {
-                    onFinish(revealedRanks.size, 5, earnedXp)
+            roundNumber = roundIndex + 1,
+            totalRounds = totalRounds,
+            totalFoundAcrossRounds = totalFoundSoFar,
+            totalSlotsAcrossRounds = totalSlots,
+            isFinalRound = isSessionFinished,
+            onPrimaryAction = {
+                if (!isSessionFinished) {
+                    cumulativeFound += revealedRanks.size
+                    roundIndex += 1
+                } else if (isOnlineDuel) {
+                    onFinish(totalFoundSoFar, totalSlots, earnedXp)
                 } else {
-                    onRoundPlayAgainAward?.invoke(revealedRanks.size, 5, earnedXp)
+                    onRoundPlayAgainAward?.invoke(totalFoundSoFar, totalSlots, earnedXp)
                     playAgainCounter += 1
                 }
             },
             onExit = {
-                onFinish(revealedRanks.size, 5, earnedXp)
+                onFinish(totalFoundSoFar, totalSlots, earnedXp)
             }
         )
     }
@@ -974,22 +998,27 @@ private fun Top5EndDialog(
     isPracticeMode: Boolean,
     reason: String,
     isOnlineDuel: Boolean,
-    onPlayAgain: () -> Unit,
+    roundNumber: Int,
+    totalRounds: Int,
+    totalFoundAcrossRounds: Int,
+    totalSlotsAcrossRounds: Int,
+    isFinalRound: Boolean,
+    onPrimaryAction: () -> Unit,
     onExit: () -> Unit
 ) {
     val won = reason == "won"
-    val titleText = when (reason) {
-        "won" -> "Top 5 Complete!"
-        "strikes" -> "Out of Strikes!"
-        "timeout" -> "Time's Up!"
-        else -> "Round Revealed"
+    val titleText = when {
+        isFinalRound && reason == "timeout" -> "Time's Up!"
+        isFinalRound -> "3-Round Top 5 Complete!"
+        reason == "won" -> "Round $roundNumber Cleared!"
+        reason == "strikes" -> "Round $roundNumber — 3 Strikes"
+        else -> "Round $roundNumber Revealed"
     }
-    val rewardSuffix = if (isPracticeMode) "Practice • Daily XP claimed" else "+$earnedXp XP"
-    val subtitleText = when (reason) {
-        "won" -> "You revealed all 5 with $strikes strike${if (strikes == 1) "" else "s"} • $rewardSuffix"
-        "strikes" -> "You found ${revealedRanks.size} of 5 before 3 strikes • $rewardSuffix"
-        "timeout" -> "You found ${revealedRanks.size} of 5 before time ran out • $rewardSuffix"
-        else -> "You found ${revealedRanks.size} of 5 • $rewardSuffix"
+    val rewardSuffix = if (isPracticeMode) "Practice" else "+$earnedXp XP"
+    val subtitleText = if (isFinalRound) {
+        "Total found: $totalFoundAcrossRounds / $totalSlotsAcrossRounds across $totalRounds rounds • $rewardSuffix"
+    } else {
+        "Round $roundNumber: ${revealedRanks.size}/5 found • Total: $totalFoundAcrossRounds/$totalSlotsAcrossRounds"
     }
 
     Dialog(
@@ -1069,7 +1098,7 @@ private fun Top5EndDialog(
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterSm)
                     ) {
                         Button(
-                            onClick = onPlayAgain,
+                            onClick = onPrimaryAction,
                             shape = FullRoundedShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Primary,
@@ -1080,11 +1109,15 @@ private fun Top5EndDialog(
                                 .height(50.dp)
                         ) {
                             Text(
-                                text = if (isOnlineDuel) "Continue to Results" else "Play Again",
+                                text = when {
+                                    !isFinalRound -> "Next Round (${roundNumber + 1}/$totalRounds)"
+                                    isOnlineDuel -> "Continue to Results"
+                                    else -> "Play Again (3 Rounds)"
+                                },
                                 style = MaterialTheme.typography.labelLarge
                             )
                         }
-                        if (!isOnlineDuel) {
+                        if (!isOnlineDuel && isFinalRound) {
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()

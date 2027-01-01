@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -38,13 +39,16 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,8 +65,14 @@ import com.stepan.stepball.model.StepCrownDivision
 import com.stepan.stepball.model.StepCrownLeaderboardEntry
 import com.stepan.stepball.model.StepCrownSeasonClock
 import com.stepan.stepball.model.StepCrownsState
+import com.stepan.stepball.model.StepDorCongratulation
+import com.stepan.stepball.model.StepDorWinnerRecord
+import com.stepan.stepball.model.StepHubTrophyRules
+import com.stepan.stepball.model.StepHubTrophyType
+import com.stepan.stepball.model.TrophyMetalTier
 import com.stepan.stepball.ui.components.PlayerAvatar
 import com.stepan.stepball.ui.components.RoadToFinalVipBackground
+import com.stepan.stepball.ui.components.StepHubTrophyArtwork
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.DisplayLgMobile
 import com.stepan.stepball.ui.theme.FullRoundedShape
@@ -90,10 +100,17 @@ fun StepHubLeaderboardScreen(
     crownsState: StepCrownsState,
     leaderboardEntries: List<StepCrownLeaderboardEntry>,
     friendUids: Set<String>,
+    previousStepDorWinners: List<StepDorWinnerRecord> = emptyList(),
+    stepDorCongratsByYear: Map<Int, List<StepDorCongratulation>> = emptyMap(),
+    isAdmin: Boolean = false,
+    onAdminPreviewStepDorGala: () -> Unit = {},
+    onOpenStepDorWinner: (StepDorWinnerRecord) -> Unit = {},
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var activeFilter by remember { mutableIntStateOf(0) } // 0 = Global VIP, 1 = Friends
+    var activeFilter by remember { mutableIntStateOf(0) } // 0 = Season, 1 = Step d'Or (12-Month), 2 = Friends
+    var showRulesDialog by remember { mutableStateOf(false) }
+    val currentYear = remember { java.time.LocalDate.now().year }
     val division = crownsState.division
     val nextDivision = crownsState.nextDivision
     val seasonLabel = remember { StepCrownSeasonClock.currentSeasonDisplayName() }
@@ -107,13 +124,20 @@ fun StepHubLeaderboardScreen(
         label = "crowns_division_progress"
     )
 
-    val displayedEntries = remember(leaderboardEntries, friendUids, activeFilter) {
-        if (activeFilter == 0) {
-            leaderboardEntries
-        } else {
-            leaderboardEntries.filter { it.isCurrentUser || it.uid in friendUids }
+    val displayedEntries = remember(leaderboardEntries, friendUids, activeFilter, currentYear) {
+        when (activeFilter) {
+            0 -> leaderboardEntries.sortedByDescending { it.crowns }
+            1 -> leaderboardEntries.sortedWith(
+                compareByDescending<StepCrownLeaderboardEntry> { it.yearlyCrownsFor(currentYear) }
+                    .thenByDescending { it.crowns }
+            )
+            else -> leaderboardEntries
+                .filter { it.isCurrentUser || it.uid in friendUids }
+                .sortedByDescending { it.crowns }
         }
     }
+
+    val stepDorCountdown = remember { StepHubTrophyRules.nextBallonDorCeremonyLabel() }
 
     val myGlobalRank = remember(leaderboardEntries) {
         val idx = leaderboardEntries.indexOfFirst { it.isCurrentUser }
@@ -138,29 +162,53 @@ fun StepHubLeaderboardScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterLg)
         ) {
-            // 1. Header
+            // 1. Header (Back + Top-Left ? Info Button | Title)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onBackClick),
-                        shape = CircleShape,
-                        color = SurfaceContainerLowest,
-                        border = BorderStroke(1.dp, OutlineVariant)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back to StepHub",
-                                tint = OnSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        Surface(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onBackClick),
+                            shape = CircleShape,
+                            color = SurfaceContainerLowest,
+                            border = BorderStroke(1.dp, OutlineVariant)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Back to StepHub",
+                                    tint = OnSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .clickable { showRulesDialog = true },
+                            shape = CircleShape,
+                            color = Color(0xFFFFF5DC),
+                            border = BorderStroke(1.dp, Color(0xFFE6C27A))
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                                    contentDescription = "Leaderboard & Step d'Or Rules",
+                                    tint = Secondary10,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
                     }
 
@@ -169,11 +217,11 @@ fun StepHubLeaderboardScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 8.dp)
+                            .padding(horizontal = 6.dp)
                     ) {
                         Text(
                             text = "StepHub Leaderboard",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = OnSurface,
                             maxLines = 1,
@@ -213,7 +261,7 @@ fun StepHubLeaderboardScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.size(40.dp))
+                    Spacer(modifier = Modifier.size(12.dp))
                 }
             }
 
@@ -384,29 +432,6 @@ fun StepHubLeaderboardScreen(
                 }
             }
 
-            // 3. Scoring Rules Strip
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = SurfaceContainerLowest,
-                    border = BorderStroke(1.dp, OutlineVariant)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFC68A1E), modifier = Modifier.size(18.dp))
-                        Text(
-                            text = "Earn +25 to +75 StepCrowns per StepHub game. Each wrong answer costs -10 Crowns. Reach Legendary (${NumberFormat.getNumberInstance(Locale.US).format(StepCrownDivision.LEGENDARY.minCrowns)}) for no-relegation protection all month!",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OnSurfaceVariant
-                        )
-                    }
-                }
-            }
-
             // 4. Division Ladder Strip (Bronze I -> Legendary)
             item {
                 Row(
@@ -465,7 +490,73 @@ fun StepHubLeaderboardScreen(
                 }
             }
 
-            // 5. Global vs Friends Switcher
+            // 4.5 Compact Annual Step d'Or Banner (details live in the top-left ? modal; no leader shown)
+            item {
+                val nf = remember { NumberFormat.getNumberInstance(Locale.US) }
+                Surface(
+                    onClick = { showRulesDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.3.dp, Color(0xFFF4CA64))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF1F1504), Color(0xFF4A3107), Color(0xFF281905))
+                                )
+                            )
+                            .padding(horizontal = 14.dp, vertical = 11.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            StepHubTrophyArtwork(
+                                type = StepHubTrophyType.BALLON_DOR,
+                                metalTier = TrophyMetalTier.PRESTIGE_GOLD,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "ANNUAL STEP D'OR",
+                                        style = MonoSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFFFCE39D)
+                                    )
+                                    Text(
+                                        text = stepDorCountdown,
+                                        style = MonoSmall,
+                                        color = Color(0xFFF4CA64),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                Text(
+                                    text = "$currentYear Trophies: ${nf.format(crownsState.currentYearCrowns)}",
+                                    style = MonoSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFFFEAB6),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Season vs Step d'Or (12-Month) vs Friends Switcher
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -479,13 +570,19 @@ fun StepHubLeaderboardScreen(
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        listOf("Global (${leaderboardEntries.size})", "Friends").forEachIndexed { idx, label ->
+                        listOf("Season", "Step d'Or", "Friends").forEachIndexed { idx, label ->
                             val selected = activeFilter == idx
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(FullRoundedShape)
-                                    .background(if (selected) Primary else Color.Transparent)
+                                    .background(
+                                        when {
+                                            selected && idx == 1 -> Color(0xFFB57614)
+                                            selected -> Primary
+                                            else -> Color.Transparent
+                                        }
+                                    )
                                     .clickable { activeFilter = idx }
                                     .padding(vertical = 9.dp),
                                 contentAlignment = Alignment.Center
@@ -645,16 +742,17 @@ fun StepHubLeaderboardScreen(
                             }
 
                             Column(horizontalAlignment = Alignment.End) {
+                                val shownCrowns = if (activeFilter == 1) entry.yearlyCrownsFor(currentYear) else entry.crowns
                                 Text(
-                                    text = NumberFormat.getNumberInstance(Locale.US).format(entry.crowns),
+                                    text = NumberFormat.getNumberInstance(Locale.US).format(shownCrowns),
                                     style = MonoMedium,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Primary,
+                                    color = if (activeFilter == 1) Color(0xFFB57614) else Primary,
                                     maxLines = 1,
                                     softWrap = false
                                 )
                                 Text(
-                                    text = "Crowns",
+                                    text = if (activeFilter == 1) "$currentYear" else "Crowns",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = OnSurfaceVariant
                                 )
@@ -664,8 +762,327 @@ fun StepHubLeaderboardScreen(
                 }
             }
 
+            // 7. Previous Step d'Or Winners (Hall of Fame at the bottom of the Leaderboard)
+            item {
+                val nf = remember { NumberFormat.getNumberInstance(Locale.US) }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF281905))
+                                    .border(1.dp, Color(0xFFF4CA64), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WorkspacePremium,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFCE39D),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Previous Step d'Or Winners",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = OnSurface
+                                )
+                                Text(
+                                    text = "Annual January 1st Hall of Fame",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OnSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (isAdmin) {
+                                Surface(
+                                    onClick = onAdminPreviewStepDorGala,
+                                    shape = FullRoundedShape,
+                                    color = Color(0xFF281905),
+                                    border = BorderStroke(1.dp, Color(0xFFF4CA64))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Shield,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFCE39D),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = "Preview Gala",
+                                            style = MonoSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFFFCE39D),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            } else if (previousStepDorWinners.isNotEmpty()) {
+                                Surface(
+                                    shape = FullRoundedShape,
+                                    color = Color(0xFFFFF5DC),
+                                    border = BorderStroke(1.dp, Color(0xFFE6C27A))
+                                ) {
+                                    Text(
+                                        text = "${previousStepDorWinners.size} Crowned",
+                                        style = MonoSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Secondary10,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (previousStepDorWinners.isEmpty()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color.Transparent,
+                            border = BorderStroke(1.2.dp, Color(0xFFE6C27A))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFF231705), Color(0xFF3D2707), Color(0xFF1E1304))
+                                        )
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    StepHubTrophyArtwork(
+                                        type = StepHubTrophyType.BALLON_DOR,
+                                        metalTier = TrophyMetalTier.PRESTIGE_GOLD,
+                                        modifier = Modifier.size(50.dp)
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = "Inaugural Champion Awaits",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFFFFF4D2)
+                                        )
+                                        Text(
+                                            text = "Every January 1st, the player with the most StepCrowns across the 12-month year is immortalized here with a global Standing Ovation.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.78f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            previousStepDorWinners.forEach { winner ->
+                                val applauseCount = stepDorCongratsByYear[winner.year].orEmpty().size
+                                Surface(
+                                    onClick = { onOpenStepDorWinner(winner) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = Color.Transparent,
+                                    border = BorderStroke(1.3.dp, Color(0xFFF4CA64))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(
+                                                        Color(0xFF211504),
+                                                        Color(0xFF3E2807),
+                                                        Color(0xFF1C1204)
+                                                    )
+                                                )
+                                            )
+                                            .padding(horizontal = 13.dp, vertical = 12.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(11.dp)
+                                        ) {
+                                            // Year Medallion + Mini Step d'Or Trophy
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                StepHubTrophyArtwork(
+                                                    type = StepHubTrophyType.BALLON_DOR,
+                                                    metalTier = TrophyMetalTier.PRESTIGE_GOLD,
+                                                    modifier = Modifier.size(40.dp)
+                                                )
+                                                Surface(
+                                                    shape = FullRoundedShape,
+                                                    color = Color(0xFFF4CA64)
+                                                ) {
+                                                    Text(
+                                                        text = "${winner.year}",
+                                                        style = MonoSmall,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = Color(0xFF261603),
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            PlayerAvatar(
+                                                uid = winner.uid,
+                                                photoData = winner.profilePhotoData,
+                                                initials = winner.initials,
+                                                backgroundColor = Color(0xFF5A3706),
+                                                contentColor = Color(0xFFFFF4D2),
+                                                size = 44.dp
+                                            )
+
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (winner.isCurrentUser) "${winner.displayName} (You)" else winner.displayName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = buildString {
+                                                        append("${nf.format(winner.yearlyCrowns)} Crowns")
+                                                        if (winner.clubName.isNotBlank()) append(" • ${winner.clubName}")
+                                                    },
+                                                    style = MonoSmall,
+                                                    color = Color(0xFFFCE39D),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "Tap to view overview & applaud",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White.copy(alpha = 0.65f),
+                                                    maxLines = 1
+                                                )
+                                            }
+
+                                            Surface(
+                                                shape = FullRoundedShape,
+                                                color = Color(0x33F4CA64),
+                                                border = BorderStroke(1.dp, Color(0xFFF4CA64))
+                                            ) {
+                                                Text(
+                                                    text = "👏 $applauseCount",
+                                                    style = MonoSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = Color(0xFFFCE39D),
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item { Spacer(modifier = Modifier.height(16.dp)) }
         }
+    }
+
+    if (showRulesDialog) {
+        val nf = remember { NumberFormat.getNumberInstance(Locale.US) }
+        AlertDialog(
+            onDismissRequest = { showRulesDialog = false },
+            containerColor = SurfaceContainerLowest,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "StepHub Leaderboard & Step d'Or",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = OnSurface
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Annual Step d'Or (January 1st)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFB57614)
+                    )
+                    Text(
+                        text = "Awarded every January 1st to the #1 player who gathered the most trophies (StepCrowns) across all 12 months of the calendar year (Jan–Dec). The yearly Step d'Or count resets each January 1st for the next year's race.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OnSurface
+                    )
+                    Text(
+                        text = "Monthly Ranked Divisions",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Primary
+                    )
+                    Text(
+                        text = "Climb 12 divisions from Bronze I (0) to Legendary (${nf.format(StepCrownDivision.LEGENDARY.minCrowns)}+). Seasons reset every month with a soft head start. Reaching Legendary locks your division with relegation immunity until month-end.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OnSurface
+                    )
+                    Text(
+                        text = "Scoring & Daily Boosts",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Tertiary
+                    )
+                    Text(
+                        text = "• Every StepHub match awards +25 to +75 base StepCrowns.\n• Each wrong answer or mistake costs -10 StepCrowns.\n• Daily First-Win Surge (+25), Hot Streak 3+ wins (+10), and Daily Crown Shield (absorbs up to 20 lost crowns once per day).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OnSurface
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRulesDialog = false }) {
+                    Text("Got it", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }
 

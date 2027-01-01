@@ -35,6 +35,7 @@ class TikiTakaOnlineRepository(
         isPublic: Boolean = false,
         modeId: String = "tiki_taka"
     ): Result<String> = runCatching {
+        PrivateRoomRepository(firestore).closeAllRoomsHostedBy(hostUid)
         val (rows, cols) = engine.generateValidBoard()
         val code = generateUniqueRoomCode()
         val now = System.currentTimeMillis()
@@ -60,6 +61,8 @@ class TikiTakaOnlineRepository(
             "winReason" to "",
             "lastEvent" to "",
             "createdAtMs" to now,
+            "hostLastActiveAtMs" to now,
+            "lastActivityAtMs" to now,
             "createdAt" to FieldValue.serverTimestamp()
         )
 
@@ -85,7 +88,7 @@ class TikiTakaOnlineRepository(
 
         for (doc in openRooms) {
             if (PrivateRoomRepository.isUnstartedRoomExpired(doc)) {
-                roomsCollection.document(doc.id).update("status", PrivateRoomRepository.STATUS_EXPIRED)
+                runCatching { roomsCollection.document(doc.id).delete() }
                 continue
             }
             val hostUid = doc.getString("hostUid").orEmpty()
@@ -146,6 +149,7 @@ class TikiTakaOnlineRepository(
                     "guestInitials" to guestInitials.ifBlank { "P2" },
                     "status" to STATUS_PLAYING,
                     "turnStartedAt" to System.currentTimeMillis(),
+                    "lastActivityAtMs" to System.currentTimeMillis(),
                     "lastEvent" to "${guestName.ifBlank { "Opponent" }} joined the match!"
                 )
             )

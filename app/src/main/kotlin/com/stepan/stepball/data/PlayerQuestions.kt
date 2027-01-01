@@ -3,7 +3,7 @@ package com.stepan.stepball.data
 import com.stepan.stepball.model.PlayerQuestion
 import kotlin.random.Random
 
-private data class PlayerQuestionEntry(
+internal data class PlayerQuestionEntry(
     val id: String,
     val nationality: String,
     val position: String,
@@ -725,8 +725,12 @@ private val playerQuestionEntries: List<PlayerQuestionEntry> = listOf(
     )
 )
 
+private val allPlayerQuestionEntries: List<PlayerQuestionEntry> by lazy {
+    playerQuestionEntries + extraPlayerQuestionEntries
+}
+
 /**
- * Picks 3 distractors from [playerQuestionEntries] whose (nationality, position, league)
+ * Picks 3 distractors from [allPlayerQuestionEntries] whose (nationality, position, league)
  * stats do not collide with [entry] or with each other, ensuring only one option is correct.
  */
 private fun buildUniquePlayerOptions(
@@ -736,7 +740,7 @@ private fun buildUniquePlayerOptions(
     val usedSignatures = mutableSetOf(entry.statSignature())
     val distractors = mutableListOf<String>()
 
-    for (candidate in playerQuestionEntries.shuffled(random)) {
+    for (candidate in allPlayerQuestionEntries.shuffled(random)) {
         if (distractors.size == 3) break
         if (candidate.correctPlayer.equals(entry.correctPlayer, ignoreCase = true)) continue
         val signature = candidate.statSignature()
@@ -748,12 +752,20 @@ private fun buildUniquePlayerOptions(
     return (distractors + entry.correctPlayer).shuffled(random)
 }
 
+private fun combinedPlayerQuestionEntries(): List<PlayerQuestionEntry> =
+    LiveQuizRepository.mergeWithLive(
+        modeId = "player",
+        builtIn = allPlayerQuestionEntries,
+        liveItems = LiveQuizRepository.livePlayerEntries,
+        idOf = { it.id }
+    )
+
 /**
  * Builds all player questions with 3 randomized distractors that do not share
  * the same (nationality, position, league) stats as the correct player.
  */
 fun generatePlayerQuestions(random: Random = Random(System.nanoTime())): List<PlayerQuestion> =
-    playerQuestionEntries.map { entry ->
+    combinedPlayerQuestionEntries().map { entry ->
         PlayerQuestion(
             id = entry.id,
             nationality = entry.nationality,
@@ -775,7 +787,7 @@ fun generatePlayerRound(
     count: Int = 10,
     random: Random = Random(System.nanoTime())
 ): List<PlayerQuestion> =
-    playerQuestionEntries
+    allPlayerQuestionEntries
         .shuffled(random)
         .distinctBy { it.statSignature() }
         .take(count)

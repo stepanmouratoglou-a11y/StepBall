@@ -489,9 +489,9 @@ fun StepShootoutScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        DifficultyLegendChip("EASY", "5.5s • Safe", ShootoutDifficulty.EASY.ringColor, Modifier.weight(1f))
+                                        DifficultyLegendChip("EASY", "5.5s • Corners", ShootoutDifficulty.EASY.ringColor, Modifier.weight(1f))
                                         DifficultyLegendChip("MED", "5.0s • +12c", ShootoutDifficulty.MEDIUM.ringColor, Modifier.weight(1f))
-                                        DifficultyLegendChip("HARD", "4.5s • Top Bins", ShootoutDifficulty.HARD.ringColor, Modifier.weight(1f))
+                                        DifficultyLegendChip("HARD", "4.5s • Center", ShootoutDifficulty.HARD.ringColor, Modifier.weight(1f))
                                     }
                                     Text(
                                         text = "Answer in under 2.0s for a TOP BINS gold bonus!",

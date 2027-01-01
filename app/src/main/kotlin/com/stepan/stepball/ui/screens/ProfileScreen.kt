@@ -88,7 +88,13 @@ import com.stepan.stepball.model.MyClubState
 import com.stepan.stepball.model.StepCard
 import com.stepan.stepball.model.StepCardCollectionState
 import com.stepan.stepball.model.StepCardUtility
+import com.stepan.stepball.model.StepCrownsState
+import com.stepan.stepball.model.StepHubTrophyRules
+import com.stepan.stepball.model.StepHubTrophyState
 import com.stepan.stepball.model.UserStats
+import com.stepan.stepball.ui.components.ProfileStepHubGamesStatsEntryCard
+import com.stepan.stepball.ui.components.ProfileStepHubRankCard
+import com.stepan.stepball.ui.components.ProfileTrophyCabinetSection
 import com.stepan.stepball.ui.components.BottomBar
 import com.stepan.stepball.ui.components.ClubIdentityProfileCard
 import com.stepan.stepball.ui.components.ProfileCardShowcaseSection
@@ -121,6 +127,11 @@ fun ProfileScreen(
     stepCardState: StepCardCollectionState = StepCardCollectionState(),
     stepCardCatalog: List<StepCard> = emptyList(),
     unlockedCupTrophies: List<CupTrophy> = emptyList(),
+    stepHubTrophyState: StepHubTrophyState = StepHubTrophyState(),
+    crownsState: StepCrownsState = StepCrownsState(),
+    stepHubRank: Int? = null,
+    onTogglePinTrophy: (String) -> Unit = {},
+    onOpenStepHubLeaderboard: (() -> Unit)? = null,
     streakReminderSettings: StreakReminderSettings = StreakReminderSettings(),
     onToggleStreakReminder: (Boolean) -> Unit = {},
     onStreakReminderTimeChange: (hour: Int, minute: Int) -> Unit = { _, _ -> },
@@ -130,6 +141,7 @@ fun ProfileScreen(
     onFriendsClick: () -> Unit = {},
     onEditProfileClick: () -> Unit = {},
     onModeBreakdownClick: () -> Unit = {},
+    onStepHubStatsClick: () -> Unit = {},
     onClubCardClick: (() -> Unit)? = null,
     onSetCaptainCard: (Int?) -> Unit = {},
     onTogglePinnedCard: (Int) -> Unit = {},
@@ -233,6 +245,15 @@ fun ProfileScreen(
                     }
                 }
 
+                // 1.8 StepHub Rank & StepCrowns Card
+                item {
+                    ProfileStepHubRankCard(
+                        crownsState = crownsState,
+                        globalRank = stepHubRank,
+                        onClick = onOpenStepHubLeaderboard
+                    )
+                }
+
                 item {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -282,6 +303,23 @@ fun ProfileScreen(
                     }
                 }
 
+                // 2.1 Compact StepHub Arena Stats Entry Card -> opens custom color-matched StepHubStatsScreen
+                item {
+                    val unifiedTrophyCount = remember(stepHubTrophyState, unlockedCupTrophies) {
+                        StepHubTrophyRules.mergeLegacyCupTrophies(
+                            base = stepHubTrophyState,
+                            legacyCupIdsAndSeasons = unlockedCupTrophies.map { Triple(it.id, it.cupName, it.earnedAtMs) }
+                        ).totalTrophiesWon
+                    }
+                    ProfileStepHubGamesStatsEntryCard(
+                        stepHubModeStats = userStats.stepHubModeStats,
+                        stepCardState = stepCardState,
+                        totalTrophiesWon = unifiedTrophyCount,
+                        crownsGamesPlayed = crownsState.gamesPlayed,
+                        onClick = onStepHubStatsClick
+                    )
+                }
+
                 // 2.2 Top 3 StepCard Showcase & Active Captain Perk (right under Season Stats)
                 item {
                     ProfileCardShowcaseSection(
@@ -295,143 +333,14 @@ fun ProfileScreen(
                     )
                 }
 
-                // 2.5 Trophy Cabinet (Season Cup Trophies earned from Road to the Final)
+                // 2.5 Trophy Cabinet (StepHub Prestige Trophies & Road to the Final Season Cups)
                 item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Trophy cabinet",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = OnSurface
-                            )
-                            Text(
-                                text = "${unlockedCupTrophies.size} ${if (unlockedCupTrophies.size == 1) "cup" else "cups"}",
-                                style = MonoSmall,
-                                color = Secondary10
-                            )
-                        }
-
-                        if (unlockedCupTrophies.isEmpty()) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(22.dp),
-                                color = SurfaceContainerLowest,
-                                border = BorderStroke(1.dp, OutlineVariant)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(AppSpacing.GutterLg),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(Secondary95)
-                                            .border(1.dp, SecondaryContainer, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.EmojiEvents,
-                                            contentDescription = null,
-                                            tint = Secondary,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "No Season Cups yet",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = OnSurface
-                                        )
-                                        Text(
-                                            text = "Conquer Road to the Final in StepHub to lift your first trophy!",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = OnSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)
-                            ) {
-                                unlockedCupTrophies.forEach { cup ->
-                                    Box(
-                                        modifier = Modifier
-                                            .width(156.dp)
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .background(
-                                                Brush.linearGradient(
-                                                    colors = listOf(Color.White, Color(0xFFFFF5DF))
-                                                )
-                                            )
-                                            .border(1.2.dp, SecondaryContainer, RoundedCornerShape(20.dp))
-                                            .padding(AppSpacing.GutterMd)
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(42.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        Brush.linearGradient(
-                                                            colors = listOf(Color(0xFFB57614), Color(0xFFF4CA64))
-                                                        )
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.EmojiEvents,
-                                                    contentDescription = cup.cupName,
-                                                    tint = Color(0xFF2E1500),
-                                                    modifier = Modifier.size(22.dp)
-                                                )
-                                            }
-                                            Text(
-                                                text = "SEASON ${cup.seasonNumber}",
-                                                style = MonoSmall,
-                                                color = Primary,
-                                                maxLines = 1
-                                            )
-                                            Text(
-                                                text = cup.cupName,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = OnSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "Final • ${cup.finalVenue}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = OnSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    ProfileTrophyCabinetSection(
+                        trophyState = stepHubTrophyState,
+                        cupTrophies = unlockedCupTrophies,
+                        canPinTrophies = true,
+                        onTogglePinTrophy = onTogglePinTrophy
+                    )
                 }
 
                 // 3. Mode breakdown (compact clickable entry card -> opens detailed ModeBreakdownScreen)
@@ -483,12 +392,14 @@ fun ProfileScreen(
                                         color = OnSurface
                                     )
                                     Text(
-                                        text = if (userStats.playedModes.isEmpty()) {
-                                            "View detailed stats for every game mode"
-                                        } else {
-                                            val count = userStats.playedModes.size
-                                            val label = if (count == 1) "mode" else "modes"
-                                            "$count $label played · ${userStats.accuracyPercent}% overall accuracy"
+                                        text = run {
+                                            val classicPlayed = userStats.classicModeStats.count { it.roundsPlayed > 0 }
+                                            if (classicPlayed == 0) {
+                                                "View detailed stats for classic quiz modes"
+                                            } else {
+                                                val label = if (classicPlayed == 1) "mode" else "modes"
+                                                "$classicPlayed $label played · ${userStats.accuracyPercent}% overall accuracy"
+                                            }
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = OnSurfaceVariant

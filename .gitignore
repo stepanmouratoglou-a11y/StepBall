@@ -35,4 +35,10 @@ app/.env
 scripts/.env
 scripts/.stepcards_cache.json
 scripts/*.tmp
-.env
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+admin-desktop/serviceAccountKey.json
+admin-desktop/build/
+admin-desktop/.gradle/
+admin-desktop/
+admin-desktop

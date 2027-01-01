@@ -234,15 +234,39 @@ private fun ScoreMatchEntry.toQuestion(random: Random): ScoreQuestion =
         awayAccentColor = awayColor
     )
 
+private fun combinedScoreEntries(): List<ScoreMatchEntry> =
+    LiveQuizRepository.mergeWithLive(
+        modeId = "score",
+        builtIn = scoreMatchEntries,
+        liveItems = LiveQuizRepository.liveScoreEntries.map {
+            ScoreMatchEntry(
+                id = it.id,
+                competition = it.competition,
+                stage = it.stage,
+                year = it.year,
+                venue = it.venue,
+                homeTeam = it.homeTeam,
+                homeCode = it.homeTeam.take(3).uppercase(),
+                awayTeam = it.awayTeam,
+                awayCode = it.awayTeam.take(3).uppercase(),
+                homeGoals = it.homeGoals,
+                awayGoals = it.awayGoals,
+                note = it.note,
+                clue = it.clue
+            )
+        },
+        idOf = { it.id }
+    )
+
 fun generateScoreQuestions(
     random: Random = Random(System.nanoTime())
-): List<ScoreQuestion> = scoreMatchEntries.map { it.toQuestion(random) }
+): List<ScoreQuestion> = combinedScoreEntries().map { it.toQuestion(random) }
 
 fun generateScoreRound(
     count: Int = 10,
     random: Random = Random(System.nanoTime())
 ): List<ScoreQuestion> =
-    scoreMatchEntries
+    combinedScoreEntries()
         .shuffled(random)
         .take(count)
         .map { it.toQuestion(random) }

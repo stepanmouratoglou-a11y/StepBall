@@ -520,13 +520,23 @@ private val stadiumQuestionEntries: List<StadiumQuestionEntry> = listOf(
     // Will Add more stadiums here
 )
 
+private fun combinedStadiumEntries(): List<StadiumQuestionEntry> =
+    LiveQuizRepository.mergeWithLive(
+        modeId = "stadium",
+        builtIn = stadiumQuestionEntries,
+        liveItems = LiveQuizRepository.liveStadiumEntries.map {
+            StadiumQuestionEntry(it.id, it.league, it.capacity, it.opened, it.nickname, it.correctStadium)
+        },
+        idOf = { it.id }
+    )
+
 /**
  * Builds all stadium questions with 3 freshly randomized distractors from [famousStadiumPool].
  */
 fun generateStadiumQuestions(
     random: Random = Random(System.nanoTime())
 ): List<StadiumQuestion> =
-    stadiumQuestionEntries.map { entry ->
+    combinedStadiumEntries().map { entry ->
         StadiumQuestion(
             id = entry.id,
             league = entry.league,
@@ -545,7 +555,7 @@ fun generateStadiumRound(
     count: Int = 10,
     random: Random = Random(System.nanoTime())
 ): List<StadiumQuestion> =
-    stadiumQuestionEntries
+    combinedStadiumEntries()
         .shuffled(random)
         .take(count)
         .map { entry ->

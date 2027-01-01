@@ -24,11 +24,20 @@ class StepShootoutTest {
         assertEquals(12, shootoutGoalZones.map { it.row to it.col }.toSet().size)
 
         val byDiff = shootoutGoalZones.groupBy { it.difficulty }
-        assertTrue("Must have EASY zones", (byDiff[ShootoutDifficulty.EASY]?.size ?: 0) >= 2)
-        assertTrue("Must have MEDIUM zones", (byDiff[ShootoutDifficulty.MEDIUM]?.size ?: 0) >= 4)
-        assertTrue("Must have HARD zones", (byDiff[ShootoutDifficulty.HARD]?.size ?: 0) >= 4)
+        assertEquals("Must have 4 EASY corner zones", 4, byDiff[ShootoutDifficulty.EASY]?.size)
+        assertEquals("Must have 4 MEDIUM zones", 4, byDiff[ShootoutDifficulty.MEDIUM]?.size)
+        assertEquals("Must have 4 HARD center zones", 4, byDiff[ShootoutDifficulty.HARD]?.size)
 
+        // Verify exact layout: Top & Bottom Corners = EASY, 4 Center spots = HARD, remaining 4 = MEDIUM
+        val cornerCoords = setOf(0 to 0, 0 to 3, 2 to 0, 2 to 3)
+        val centerCoords = setOf(1 to 1, 1 to 2, 2 to 1, 2 to 2)
         shootoutGoalZones.forEach { zone ->
+            val coord = zone.row to zone.col
+            when (coord) {
+                in cornerCoords -> assertEquals("Corner $coord must be EASY", ShootoutDifficulty.EASY, zone.difficulty)
+                in centerCoords -> assertEquals("Center $coord must be HARD", ShootoutDifficulty.HARD, zone.difficulty)
+                else -> assertEquals("Outer/upper $coord must be MEDIUM", ShootoutDifficulty.MEDIUM, zone.difficulty)
+            }
             assertTrue(zone.row in 0..2)
             assertTrue(zone.col in 0..3)
             assertTrue(zone.normX in 0.05f..0.95f)
@@ -37,15 +46,15 @@ class StepShootoutTest {
     }
 
     @Test
-    fun curatedQuestionBankHasOver400ValidUniqueQuestions() {
+    fun curatedQuestionBankHasOver585ValidUniqueQuestions() {
         val all = StepShootoutQuestionBank.allCuratedQuestions
-        assertTrue("Expected 400+ curated questions, got ${all.size}", all.size >= 400)
+        assertTrue("Expected 585+ curated questions, got ${all.size}", all.size >= 585)
         assertEquals("All question IDs must be unique", all.size, all.map { it.id }.toSet().size)
 
         val byDiff = all.groupBy { it.difficulty }
-        assertTrue("Need 100+ EASY questions", (byDiff[ShootoutDifficulty.EASY]?.size ?: 0) >= 100)
-        assertTrue("Need 100+ MEDIUM questions", (byDiff[ShootoutDifficulty.MEDIUM]?.size ?: 0) >= 100)
-        assertTrue("Need 100+ HARD questions", (byDiff[ShootoutDifficulty.HARD]?.size ?: 0) >= 100)
+        assertTrue("Need 180+ EASY questions", (byDiff[ShootoutDifficulty.EASY]?.size ?: 0) >= 180)
+        assertTrue("Need 180+ MEDIUM questions", (byDiff[ShootoutDifficulty.MEDIUM]?.size ?: 0) >= 180)
+        assertTrue("Need 180+ HARD questions", (byDiff[ShootoutDifficulty.HARD]?.size ?: 0) >= 180)
 
         all.forEach { q ->
             assertTrue("Prompt blank for ${q.id}", q.prompt.isNotBlank())

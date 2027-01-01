@@ -1,5 +1,6 @@
 package com.stepan.stepball.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -65,6 +66,9 @@ import com.stepan.stepball.model.onlineGameModes
 import com.stepan.stepball.ui.components.ClubIdentityProfileCard
 import com.stepan.stepball.ui.components.PlayerAvatar
 import com.stepan.stepball.ui.components.ProfileCardShowcaseSection
+import com.stepan.stepball.ui.components.ProfileStepHubGamesStatsEntryCard
+import com.stepan.stepball.ui.components.ProfileStepHubRankCard
+import com.stepan.stepball.ui.components.ProfileTrophyCabinetSection
 import com.stepan.stepball.ui.components.StreakBadge
 import com.stepan.stepball.ui.theme.AppSpacing
 import com.stepan.stepball.ui.theme.Background
@@ -94,6 +98,7 @@ fun FriendProfileScreen(
     friendsRepository: FriendsRepository,
     h2hRecord: FriendH2HRecord?,
     stepCardCatalog: List<StepCard> = emptyList(),
+    friendStepHubRank: Int? = null,
     onBackClick: () -> Unit,
     onChallengeFriend: (FriendEntry) -> Unit,
     modifier: Modifier = Modifier
@@ -103,9 +108,25 @@ fun FriendProfileScreen(
     }.collectAsState(initial = null)
 
     var selectedH2HModeId by remember { mutableStateOf<String?>(null) }
+    var showFriendStepHubStats by remember { mutableStateOf(false) }
 
     val fullProfile = fullProfileState
     val displayName = fullProfile?.displayName ?: friend.displayName
+
+    if (showFriendStepHubStats && fullProfile != null) {
+        BackHandler(enabled = true) { showFriendStepHubStats = false }
+        StepHubStatsScreen(
+            playerName = displayName,
+            stepHubModeStats = fullProfile.stepHubModeStats,
+            crownsState = fullProfile.stepCrownsState,
+            trophyState = fullProfile.trophyCabinet,
+            stepCardState = fullProfile.stepCardStats,
+            globalRank = friendStepHubRank,
+            onBackClick = { showFriendStepHubStats = false },
+            modifier = modifier
+        )
+        return
+    }
     val username = (fullProfile?.username ?: friend.username).trim().removePrefix("@")
     val initials = fullProfile?.initials ?: friend.initials
     val photoData = fullProfile?.profilePhotoData ?: friend.profilePhotoData
@@ -437,6 +458,14 @@ fun FriendProfileScreen(
                     }
                 }
 
+                // 1.8. Friend's StepHub Rank & StepCrowns
+                item {
+                    ProfileStepHubRankCard(
+                        crownsState = fullProfile.stepCrownsState,
+                        globalRank = friendStepHubRank
+                    )
+                }
+
                 // 2. Season Stats Grid
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.GutterMd)) {
@@ -479,6 +508,27 @@ fun FriendProfileScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                    }
+                }
+
+                // 2.2. Friend's Compact StepHub Arena Stats Entry Card -> opens custom color-matched StepHubStatsScreen
+                item {
+                    ProfileStepHubGamesStatsEntryCard(
+                        stepHubModeStats = fullProfile.stepHubModeStats,
+                        stepCardState = fullProfile.stepCardStats,
+                        totalTrophiesWon = fullProfile.trophyCabinet.totalTrophiesWon,
+                        crownsGamesPlayed = fullProfile.stepCrownsState.gamesPlayed,
+                        onClick = { showFriendStepHubStats = true }
+                    )
+                }
+
+                // 2.4. Friend's Trophy Cabinet (visible on public profile!)
+                if (fullProfile.trophyCabinet.orderedEarned.isNotEmpty()) {
+                    item {
+                        ProfileTrophyCabinetSection(
+                            trophyState = fullProfile.trophyCabinet,
+                            canPinTrophies = false
+                        )
                     }
                 }
 

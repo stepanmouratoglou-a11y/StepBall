@@ -156,9 +156,11 @@ class StepHubDailyRepository(
         todayDate: String = StepHubDailyClock.todayDate()
     ): Boolean {
         val current = reconcileDate(_state.value, todayDate)
-        val view = current.objectiveViews(todayDate).find { it.spec.type.id == objectiveId } ?: return false
+        val view = current.objectiveViews(todayDate).find {
+            it.spec.id == objectiveId || it.spec.type.id == objectiveId
+        } ?: return false
         if (!view.canClaim) return false
-        save(current.copy(claimedObjectiveIds = current.claimedObjectiveIds + objectiveId))
+        save(current.copy(claimedObjectiveIds = current.claimedObjectiveIds + view.spec.id + view.spec.type.id))
         return true
     }
 
@@ -200,14 +202,30 @@ class StepHubDailyRepository(
     ) {
         val current = reconcileDate(_state.value, todayDate)
         if (current.dailyMatchCompleted) return
+        val updatedProgress = current.objectiveProgress.toMutableMap().apply {
+            put(DailyObjectiveType.DAILY_MATCH.id, (this[DailyObjectiveType.DAILY_MATCH.id] ?: 0) + 1)
+        }
         save(
             current.copy(
                 dailyMatchCompleted = true,
                 dailyMatchScore = score.coerceAtLeast(0),
                 dailyMatchCorrect = correctCount.coerceIn(0, 5),
-                dailyMatchPattern = pattern
+                dailyMatchPattern = pattern,
+                objectiveProgress = updatedProgress
             )
         )
+    }
+
+    fun applyVaultRefresh(todayDate: String = StepHubDailyClock.todayDate()): Boolean {
+        val current = reconcileDate(_state.value, todayDate)
+        if (current.vaultRefreshCount >= 1) return false
+        save(
+            current.copy(
+                vaultRefreshCount = current.vaultRefreshCount + 1,
+                purchasedVaultSlots = emptySet()
+            )
+        )
+        return true
     }
 
     fun markVaultSlotPurchased(
@@ -297,6 +315,7 @@ class StepHubDailyRepository(
             dailyMatchCorrect = prefs.getInt(KEY_MATCH_CORRECT, 0).coerceIn(0, 5),
             dailyMatchPattern = prefs.getString(KEY_MATCH_PATTERN, null).orEmpty(),
             purchasedVaultSlots = vaultSlots,
+            vaultRefreshCount = prefs.getInt(KEY_VAULT_REFRESH, 0).coerceAtLeast(0),
             unlockedTikiTakaMarks = marks,
             equippedTikiTakaMark = prefs.getString(KEY_TT_EQUIPPED, null)?.takeIf { it.isNotBlank() }
                 ?: TikiTakaMarkStyle.CLASSIC.id
@@ -319,6 +338,7 @@ class StepHubDailyRepository(
             .putInt(KEY_MATCH_CORRECT, state.dailyMatchCorrect)
             .putString(KEY_MATCH_PATTERN, state.dailyMatchPattern)
             .putString(KEY_VAULT_SLOTS, state.purchasedVaultSlots.sorted().joinToString(","))
+            .putInt(KEY_VAULT_REFRESH, state.vaultRefreshCount)
             .putString(KEY_TT_MARKS, state.unlockedTikiTakaMarks.sorted().joinToString(","))
             .putString(KEY_TT_EQUIPPED, state.equippedTikiTakaMark)
         if (!ownerUid.isNullOrBlank()) {
@@ -350,6 +370,7 @@ class StepHubDailyRepository(
         private const val KEY_MATCH_CORRECT = "match_correct"
         private const val KEY_MATCH_PATTERN = "match_pattern"
         private const val KEY_VAULT_SLOTS = "vault_slots"
+        private const val KEY_VAULT_REFRESH = "vault_refresh"
         private const val KEY_TT_MARKS = "tt_marks"
         private const val KEY_TT_EQUIPPED = "tt_equipped"
 
@@ -378,6 +399,7 @@ class StepHubDailyRepository(
             "dailyMatchCorrect" to state.dailyMatchCorrect,
             "dailyMatchPattern" to state.dailyMatchPattern,
             "purchasedVaultSlots" to state.purchasedVaultSlots.sorted(),
+            "vaultRefreshCount" to state.vaultRefreshCount,
             "unlockedTikiTakaMarks" to state.unlockedTikiTakaMarks.sorted(),
             "equippedTikiTakaMark" to state.equippedTikiTakaMark
         )
@@ -416,6 +438,7 @@ class StepHubDailyRepository(
                 dailyMatchCorrect = ((raw["dailyMatchCorrect"] as? Number)?.toInt() ?: 0).coerceIn(0, 5),
                 dailyMatchPattern = (raw["dailyMatchPattern"] as? String).orEmpty(),
                 purchasedVaultSlots = vaultSlots,
+                vaultRefreshCount = ((raw["vaultRefreshCount"] as? Number)?.toInt() ?: 0).coerceAtLeast(0),
                 unlockedTikiTakaMarks = marks,
                 equippedTikiTakaMark = (raw["equippedTikiTakaMark"] as? String)?.takeIf { it.isNotBlank() }
                     ?: TikiTakaMarkStyle.CLASSIC.id

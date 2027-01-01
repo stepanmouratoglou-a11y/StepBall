@@ -16,7 +16,8 @@ data class ModeStat(
     val roundsPlayed: Int,
     val accuracyPercent: Int,
     @DrawableRes val iconRes: Int,
-    val isPrimaryAccent: Boolean = true // true = Crimson, false = Amber
+    val isPrimaryAccent: Boolean = true, // true = Crimson, false = Amber
+    val isStepHub: Boolean = false
 )
 
 data class UserStats(
@@ -42,6 +43,15 @@ data class UserStats(
 ) {
     val playedModes: List<ModeStat>
         get() = modeStats.filter { it.roundsPlayed > 0 }
+
+    val stepHubModeStats: List<ModeStat>
+        get() = modeStats.filter { it.isStepHub }
+
+    val playedStepHubModes: List<ModeStat>
+        get() = modeStats.filter { it.isStepHub && it.roundsPlayed > 0 }
+
+    val classicModeStats: List<ModeStat>
+        get() = modeStats.filter { !it.isStepHub }
 
     fun isOfflineModeRewardClaimedToday(modeId: String): Boolean = false
 }

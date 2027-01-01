@@ -115,6 +115,11 @@ enum class StepCrownDivision(
 
 data class StepCrownsState(
     val crowns: Int = 0,
+    val allTimeCrowns: Int = crowns,
+    val annualCrowns: Int = crowns,
+    val annualCrownsYear: Int = LocalDate.now().year,
+    val previousYearCrowns: Int = 0,
+    val previousYear: Int = 0,
     val seasonId: String = StepCrownSeasonClock.currentSeasonId(),
     val seasonPeakCrowns: Int = 0,
     val legendaryLocked: Boolean = false,
@@ -124,6 +129,8 @@ data class StepCrownsState(
     val gamesPlayed: Int = 0,
     val previousSeasonBestTitle: String = ""
 ) {
+    val currentYearCrowns: Int
+        get() = maxOf(annualCrowns, crowns)
     val division: StepCrownDivision
         get() = StepCrownDivision.forCrowns(crowns, legendaryLocked)
 
@@ -156,6 +163,11 @@ data class StepCrownLeaderboardEntry(
     val username: String,
     val initials: String,
     val crowns: Int,
+    val allTimeCrowns: Int = crowns,
+    val annualCrowns: Int = allTimeCrowns,
+    val annualCrownsYear: Int = LocalDate.now().year,
+    val previousYearCrowns: Int = 0,
+    val previousYear: Int = 0,
     val legendaryLocked: Boolean,
     val winStreak: Int = 0,
     val gamesPlayed: Int = 0,
@@ -164,6 +176,18 @@ data class StepCrownLeaderboardEntry(
 ) {
     val division: StepCrownDivision
         get() = StepCrownDivision.forCrowns(crowns, legendaryLocked)
+
+    /**
+     * Trophies (StepCrowns) gathered across the 12 months of [targetYear].
+     * Used for both the live 12-month Step d'Or table and the Jan 1 Step d'Or ceremony!
+     */
+    fun yearlyCrownsFor(targetYear: Int): Int = when {
+        annualCrownsYear == targetYear -> maxOf(annualCrowns, crowns)
+        previousYear == targetYear && previousYearCrowns > 0 -> previousYearCrowns
+        // Legacy fallback before annualCrownsYear rolled over
+        previousYear == 0 && annualCrownsYear > targetYear -> allTimeCrowns
+        else -> 0
+    }
 }
 
 data class StepCrownMatchDelta(

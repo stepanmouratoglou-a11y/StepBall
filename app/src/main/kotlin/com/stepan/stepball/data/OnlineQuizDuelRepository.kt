@@ -62,8 +62,10 @@ class OnlineQuizDuelRepository(
         mode: OnlineGameMode,
         isPublic: Boolean = false
     ): Result<String> = runCatching {
+        PrivateRoomRepository(firestore).closeAllRoomsHostedBy(hostUid)
         val code = RoomCodeGenerator.generateUniqueCode(roomsCollection)
         val seed = Random(System.nanoTime()).nextLong()
+        val now = System.currentTimeMillis()
         val data = hashMapOf<String, Any>(
             "roomCode" to code,
             "modeId" to mode.id,
@@ -93,7 +95,9 @@ class OnlineQuizDuelRepository(
             "lastReactionFromName" to "",
             "lastReactionEmoji" to "",
             "lastReactionAt" to 0L,
-            "createdAtMs" to System.currentTimeMillis(),
+            "createdAtMs" to now,
+            "hostLastActiveAtMs" to now,
+            "lastActivityAtMs" to now,
             "createdAt" to FieldValue.serverTimestamp()
         )
         roomsCollection.document(code).set(data).awaitDuel()
@@ -117,7 +121,7 @@ class OnlineQuizDuelRepository(
 
         for (doc in openRooms) {
             if (PrivateRoomRepository.isUnstartedRoomExpired(doc)) {
-                roomsCollection.document(doc.id).update("status", PrivateRoomRepository.STATUS_EXPIRED)
+                runCatching { roomsCollection.document(doc.id).delete() }
                 continue
             }
             val hostUid = doc.getString("hostUid").orEmpty()
@@ -174,7 +178,8 @@ class OnlineQuizDuelRepository(
                     "guestName" to guestName.ifBlank { "Opponent" },
                     "guestInitials" to guestInitials.ifBlank { "P2" },
                     "status" to STATUS_PLAYING,
-                    "startedAt" to System.currentTimeMillis()
+                    "startedAt" to System.currentTimeMillis(),
+                    "lastActivityAtMs" to System.currentTimeMillis()
                 )
             )
             code

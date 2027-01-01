@@ -266,12 +266,19 @@ fun RoadChampionshipQuestionCard(
                     is RoadQuestionVisual.CareerTimeline -> {
                         val q = visual.question
                         val careerScroll = rememberScrollState()
-                        val consumeOuter = remember {
+                        val consumeOuter = remember(careerScroll) {
                             object : NestedScrollConnection {
-                                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
-                                    Offset(0f, available.y)
-                                override suspend fun onPostFling(consumed: Velocity, available: Velocity) =
-                                    Velocity(0f, available.y)
+                                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                                    // Only absorb leftover scroll when the inner timeline actually scrolled in that direction
+                                    val innerMoving = (available.y < 0f && careerScroll.canScrollForward) ||
+                                        (available.y > 0f && careerScroll.canScrollBackward)
+                                    return if (innerMoving) Offset(0f, available.y) else Offset.Zero
+                                }
+                                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                                    val innerMoving = (available.y < 0f && careerScroll.canScrollForward) ||
+                                        (available.y > 0f && careerScroll.canScrollBackward)
+                                    return if (innerMoving) Velocity(0f, available.y) else Velocity.Zero
+                                }
                             }
                         }
                         LaunchedEffect(question.id) { careerScroll.scrollTo(0) }
@@ -424,10 +431,10 @@ fun RoadChampionshipQuestionCard(
                                 color = Secondary,
                                 textAlign = TextAlign.Center
                             )
+                            val isFiveRow = q.rows.size >= 5
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(275.dp)
                                     .clip(RoundedCornerShape(18.dp))
                                     .border(1.5.dp, Color(0xFFE6C27A), RoundedCornerShape(18.dp))
                                     .background(Color(0xFF0A3A20))
@@ -436,21 +443,22 @@ fun RoadChampionshipQuestionCard(
                                     painter = painterResource(id = R.drawable.pitch),
                                     contentDescription = "Football pitch",
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
+                                    modifier = Modifier.matchParentSize()
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Color(0xFF00210C).copy(alpha = 0.22f))
+                                        .matchParentSize()
+                                        .background(Color(0xFF00210C).copy(alpha = 0.24f))
                                 )
                                 Column(
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(if (isFiveRow) 8.dp else 14.dp)
                                 ) {
                                     q.rows.forEachIndexed { rowIdx, rowPlayers ->
                                         val kit = if (rowIdx == 0) q.goalkeeperKit else q.outfieldKit
+                                        val maxPillWidth = if (rowPlayers.size <= 2) 118.dp else if (rowPlayers.size == 3) 92.dp else 72.dp
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -461,34 +469,35 @@ fun RoadChampionshipQuestionCard(
                                                 val revealedMissing = player.isMissing && revealAnswer
                                                 Column(
                                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                                    modifier = Modifier.widthIn(min = 44.dp, max = 68.dp)
+                                                    modifier = Modifier.widthIn(min = 48.dp, max = maxPillWidth)
                                                 ) {
                                                     RoadJerseyCanvas(
                                                         kit = kit,
                                                         numberText = if (hiddenMissing) "?" else player.number.toString(),
-                                                        width = 30.dp,
-                                                        height = 28.dp,
+                                                        width = if (isFiveRow) 28.dp else 32.dp,
+                                                        height = if (isFiveRow) 25.dp else 29.dp,
                                                         fontSizeSp = 9f,
                                                         isHiddenMissing = hiddenMissing,
                                                         isRevealedMissing = revealedMissing
                                                     )
                                                     Surface(
-                                                        shape = RoundedCornerShape(4.dp),
+                                                        shape = RoundedCornerShape(5.dp),
                                                         color = when {
                                                             hiddenMissing -> Color(0xFFF4CA64)
                                                             revealedMissing -> Tertiary
-                                                            else -> Color(0xFF00210C).copy(alpha = 0.80f)
+                                                            else -> Color(0xFF00210C).copy(alpha = 0.84f)
                                                         },
-                                                        modifier = Modifier.padding(top = 1.dp)
+                                                        modifier = Modifier.padding(top = 2.dp)
                                                     ) {
                                                         Text(
                                                             text = if (hiddenMissing) "???" else player.shortName,
-                                                            fontSize = 8.sp,
+                                                            fontSize = 9.5.sp,
+                                                            lineHeight = 12.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             color = if (hiddenMissing) Color(0xFF2B1800) else Color.White,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                                         )
                                                     }
                                                 }

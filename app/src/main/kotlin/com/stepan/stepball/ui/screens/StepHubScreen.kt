@@ -93,6 +93,8 @@ import com.stepan.stepball.model.StepCrownSeasonClock
 import com.stepan.stepball.model.StepCrownsState
 import com.stepan.stepball.model.StepHubDailyGenerator
 import com.stepan.stepball.model.StepHubDailyState
+import com.stepan.stepball.model.StepHubTrophyState
+import com.stepan.stepball.model.StepHubTrophyType
 import com.stepan.stepball.model.UserStats
 import com.stepan.stepball.ui.components.BottomBar
 import com.stepan.stepball.ui.components.CustomClubCrestCanvas
@@ -218,6 +220,42 @@ val stepHubGameModes: List<StepHubGameMode> = listOf(
         accentTint = Color(0xFFFFD166)
     ),
     StepHubGameMode(
+        id = "step_var",
+        seasonLabel = "LIVE 2D PITCH • 10 SPLIT-SECOND CALLS",
+        arenaBadge = "Arcade Ref",
+        title = "VAR Referee",
+        stageSubtitle = "Call live offsides & penalty box fouls before the freeze timer runs out",
+        progressFraction = 0.14f,
+        ctaLabel = "Enter VAR Booth",
+        prizeLabel = "Trophy Award",
+        prizeValue = "Golden Whistle",
+        gradientColors = listOf(
+            Color(0xFF0A1633),
+            Color(0xFF1D4ED8),
+            Color(0xFF0369A1),
+            Color(0xFFB45309)
+        ),
+        accentTint = Color(0xFF93C5FD)
+    ),
+    StepHubGameMode(
+        id = "step_manager",
+        seasonLabel = "LIVE 90' TACTICAL SIM • 60 SECONDS",
+        arenaBadge = "Dugout Sim",
+        title = "Touchline Manager",
+        stageSubtitle = "Coach your club live with mentality shifts, counters & Super-Subs",
+        progressFraction = 0.14f,
+        ctaLabel = "Take Touchline",
+        prizeLabel = "Trophy Award",
+        prizeValue = "Manager Cup",
+        gradientColors = listOf(
+            Color(0xFF052E16),
+            Color(0xFF065F46),
+            Color(0xFF0F766E),
+            Color(0xFFB45309)
+        ),
+        accentTint = Color(0xFFA7F3D0)
+    ),
+    StepHubGameMode(
         id = "step_radar",
         seasonLabel = "DAILY & ARCADE • 8 GUESSES",
         arenaBadge = "Daily Ready!",
@@ -234,6 +272,60 @@ val stepHubGameModes: List<StepHubGameMode> = listOf(
             Color(0xFF155E75)
         ),
         accentTint = Color(0xFF67E8F9)
+    ),
+    StepHubGameMode(
+        id = "step_treble",
+        seasonLabel = "3-LEG SURVIVAL • 3 LIVES",
+        arenaBadge = "Trophy Mode",
+        title = "The Treble Challenge",
+        stageSubtitle = "Conquer League, Domestic Cup & Champions Final in one run",
+        progressFraction = 0.14f,
+        ctaLabel = "Chase Treble",
+        prizeLabel = "Grand Award",
+        prizeValue = "Treble Trophy",
+        gradientColors = listOf(
+            Color(0xFF042F2E),
+            Color(0xFF047857),
+            Color(0xFFB45309),
+            Color(0xFF1E293B)
+        ),
+        accentTint = Color(0xFFFCE39D)
+    ),
+    StepHubGameMode(
+        id = "step_gauntlet",
+        seasonLabel = "10 ERAS • 10S BOSS ROUNDS",
+        arenaBadge = "Legends",
+        title = "Step d'Or Gauntlet",
+        stageSubtitle = "Beat 10 football eras & bosses to lift the Legends Crown",
+        progressFraction = 0.14f,
+        ctaLabel = "Enter Gauntlet",
+        prizeLabel = "Trophy Award",
+        prizeValue = "Legends Crown",
+        gradientColors = listOf(
+            Color(0xFF2B0711),
+            Color(0xFF881337),
+            Color(0xFFB57614),
+            Color(0xFF451A03)
+        ),
+        accentTint = Color(0xFFFDE68A)
+    ),
+    StepHubGameMode(
+        id = "step_auction",
+        seasonLabel = "€150M BUDGET • 5-A-SIDE",
+        arenaBadge = "Transfer Room",
+        title = "Career Auction",
+        stageSubtitle = "Outbid rival clubs on mystery players for an 81+ Avg OVR squad",
+        progressFraction = 0.14f,
+        ctaLabel = "Enter Auction",
+        prizeLabel = "Trophy Award",
+        prizeValue = "Director Cup",
+        gradientColors = listOf(
+            Color(0xFF2D0A1B),
+            Color(0xFF701A3C),
+            Color(0xFF9A3412),
+            Color(0xFFB57614)
+        ),
+        accentTint = Color(0xFFFCD34D)
     ),
     StepHubGameMode(
         id = "step_packs",
@@ -336,6 +428,7 @@ fun StepHubScreen(
     stepCardCatalog: List<StepCard> = emptyList(),
     stepCardCatalogSize: Int = stepCardCatalog.size.coerceAtLeast(50),
     crownsState: StepCrownsState = StepCrownsState(),
+    trophyState: StepHubTrophyState = StepHubTrophyState(),
     stepHubRank: Int? = null,
     dailyState: StepHubDailyState = StepHubDailyState(),
     dailyMatchFriendsBoard: List<DailyMatchLeaderboardEntry> = emptyList(),
@@ -352,13 +445,19 @@ fun StepHubScreen(
     onOpenStepHigherLower: () -> Unit = {},
     onOpenStepMystery: () -> Unit = {},
     onOpenStepShootout: () -> Unit = {},
+    onOpenStepVar: () -> Unit = {},
+    onOpenStepManager: () -> Unit = {},
     onOpenStepRadar: () -> Unit = {},
+    onOpenStepTreble: () -> Unit = {},
+    onOpenStepGauntlet: () -> Unit = {},
+    onOpenStepAuction: () -> Unit = {},
     onOpenDailyMatch: () -> Unit = {},
     onClaimDailyObjective: (DailyObjectiveProgressView) -> Unit = {},
     onClaimDailyBonusPack: () -> Unit = {},
     onPurchaseVaultOffer: suspend (DailyVaultOffer) -> Result<String> = {
         Result.failure(IllegalStateException("Vault unavailable"))
     },
+    onRefreshVault: (suspend () -> Result<String>)? = null,
     onPlayStepHubMode: (StepHubGameMode) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
@@ -376,12 +475,15 @@ fun StepHubScreen(
     val vaultOffers = remember(
         dailyState.date,
         dailyState.purchasedVaultSlots,
+        dailyState.vaultRefreshCount,
         dailyState.unlockedTikiTakaMarks,
         stepCardCatalog,
         stepCardState.ownedCardCounts,
         clubState.unlockedKits,
         clubState.unlockedPalettes,
-        clubState.unlockedEmblems
+        clubState.unlockedEmblems,
+        clubState.unlockedShapes,
+        clubState.unlockedPatterns
     ) {
         StepHubDailyGenerator.generateDailyVaultOffers(
             dateStr = dailyState.date,
@@ -389,10 +491,11 @@ fun StepHubScreen(
             collectionState = stepCardState,
             clubState = clubState,
             unlockedTikiTakaMarks = dailyState.unlockedTikiTakaMarks,
-            purchasedSlotsToday = dailyState.purchasedVaultSlots
+            purchasedSlotsToday = dailyState.purchasedVaultSlots,
+            refreshCount = dailyState.vaultRefreshCount
         )
     }
-    val liveModes = remember(roadState, stepCardState, stepCardCatalogSize, formattedCoins, dailyState.freeDailyPackClaimed) {
+    val liveModes = remember(roadState, stepCardState, stepCardCatalogSize, formattedCoins, dailyState.freeDailyPackClaimed, trophyState) {
         stepHubGameModes.map { mode ->
             when (mode.id) {
                 "road_to_final" -> mode.copy(
@@ -441,6 +544,22 @@ fun StepHubScreen(
                     stageSubtitle = "Aim at 12 difficulty spots • 5s rapid prompts • Sudden Death",
                     progressFraction = (stepCardState.shootoutWins / 10f).coerceIn(0.14f, 1f)
                 )
+                "step_var" -> {
+                    val whistles = trophyState.earned[StepHubTrophyType.GOLDEN_WHISTLE.id]?.count ?: 0
+                    mode.copy(
+                        seasonLabel = "$whistles GOLDEN WHISTLES • LIVE 2D VAR",
+                        stageSubtitle = "Freeze-frame offside lines & penalty box tackles • 8/10 wins trophy",
+                        progressFraction = (whistles / 5f).coerceIn(0.14f, 1f)
+                    )
+                }
+                "step_manager" -> {
+                    val cups = trophyState.earned[StepHubTrophyType.MANAGER_OF_THE_YEAR.id]?.count ?: 0
+                    mode.copy(
+                        seasonLabel = "$cups MANAGER CUPS • LIVE 60S MATCH",
+                        stageSubtitle = "Switch Low Block / Gegenpress & trigger Counter, Set-Piece & Super-Sub",
+                        progressFraction = (cups / 5f).coerceIn(0.14f, 1f)
+                    )
+                }
                 "step_radar" -> {
                     val dailyDone = stepCardState.radarLastDailyDate == dailyState.date && dailyState.date.isNotBlank()
                     mode.copy(
@@ -448,6 +567,31 @@ fun StepHubScreen(
                         arenaBadge = if (dailyDone) "Arcade Open" else "Daily Ready!",
                         stageSubtitle = "5 radar columns, former-club clues & live narrowing range counter",
                         progressFraction = (stepCardState.radarWins / 12f).coerceIn(0.14f, 1f)
+                    )
+                }
+                "step_treble" -> {
+                    val trebles = trophyState.earned[StepHubTrophyType.CONTINENTAL_TREBLE.id]?.count ?: 0
+                    val shields = trophyState.earned[StepHubTrophyType.LEAGUE_SHIELD.id]?.count ?: 0
+                    mode.copy(
+                        seasonLabel = "$trebles TREBLES • $shields SHIELDS • 3 LIVES",
+                        stageSubtitle = "Clear League, Domestic Cup & Champions Final to lift all 3 awards",
+                        progressFraction = (trebles / 5f).coerceIn(0.14f, 1f)
+                    )
+                }
+                "step_gauntlet" -> {
+                    val crowns = trophyState.earned[StepHubTrophyType.LEGENDS_GAUNTLET.id]?.count ?: 0
+                    mode.copy(
+                        seasonLabel = "$crowns LEGENDS CROWNS • 10 ERAS",
+                        stageSubtitle = "1990s to 2020s Legends ladder with 10s Boss Rounds & Trophy Cabinet award",
+                        progressFraction = (crowns / 5f).coerceIn(0.14f, 1f)
+                    )
+                }
+                "step_auction" -> {
+                    val wins = trophyState.earned[StepHubTrophyType.DIRECTOR_OF_FOOTBALL.id]?.count ?: 0
+                    mode.copy(
+                        seasonLabel = "$wins DIRECTOR TROPHIES • €150M BUDGET",
+                        stageSubtitle = "Bid on mystery players using scouting clues to beat 81+ Avg OVR",
+                        progressFraction = (wins / 5f).coerceIn(0.14f, 1f)
                     )
                 }
                 else -> mode
@@ -609,7 +753,14 @@ fun StepHubScreen(
                                 "step_higher_lower" -> onOpenStepHigherLower()
                                 "step_mystery" -> onOpenStepMystery()
                                 "step_shootout" -> onOpenStepShootout()
+                                "step_var" -> onOpenStepVar()
+                                "step_manager" -> onOpenStepManager()
                                 "step_radar" -> onOpenStepRadar()
+                                "step_treble" -> onOpenStepTreble()
+                                "step_gauntlet" -> onOpenStepGauntlet()
+                                "step_auction" -> onOpenStepAuction()
+                                "step_daily_match" -> onOpenDailyMatch()
+                                "home" -> onHomeClick()
                             }
                         },
                         onClaimObjective = onClaimDailyObjective,
@@ -672,7 +823,12 @@ fun StepHubScreen(
                                 "step_higher_lower" -> onOpenStepHigherLower()
                                 "step_mystery" -> onOpenStepMystery()
                                 "step_shootout" -> onOpenStepShootout()
+                                "step_var" -> onOpenStepVar()
+                                "step_manager" -> onOpenStepManager()
                                 "step_radar" -> onOpenStepRadar()
+                                "step_treble" -> onOpenStepTreble()
+                                "step_gauntlet" -> onOpenStepGauntlet()
+                                "step_auction" -> onOpenStepAuction()
                                 else -> previewingMode = mode
                             }
                         }
@@ -697,6 +853,8 @@ fun StepHubScreen(
             coins = userStats.coins,
             trophies = userStats.trophies,
             offers = vaultOffers,
+            canRefreshVault = dailyState.vaultRefreshCount < 1,
+            onRefreshVault = onRefreshVault,
             onPurchaseOffer = onPurchaseVaultOffer,
             onDismiss = { showVaultDialog = false }
         )
@@ -2204,7 +2362,10 @@ fun StepHubHeroModeCard(
                     }
                 }
 
-                Column(horizontalAlignment = Alignment.End) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         text = mode.prizeLabel,
                         style = MaterialTheme.typography.labelSmall,
@@ -2214,6 +2375,12 @@ fun StepHubHeroModeCard(
                         text = mode.prizeValue,
                         style = MonoSmall,
                         color = Color.White
+                    )
+                    Text(
+                        text = if (mode.id == "step_packs") "👑 +30 Crowns (Daily SBC)" else "👑 +25–75 StepCrowns",
+                        style = MonoSmall.copy(fontSize = 10.sp),
+                        color = Color(0xFFFCE39D),
+                        maxLines = 1
                     )
                 }
             }

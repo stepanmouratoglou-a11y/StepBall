@@ -44,7 +44,9 @@ class FindImposterRepository(
         hostInitials: String,
         isPublic: Boolean = false
     ): Result<String> = runCatching {
+        PrivateRoomRepository(firestore).closeAllRoomsHostedBy(hostUid)
         val code = generateUniqueRoomCode()
+        val now = System.currentTimeMillis()
         val host = RoomParticipant(
             uid = hostUid,
             displayName = hostName.ifBlank { "Host" },
@@ -58,6 +60,7 @@ class FindImposterRepository(
             "isPublic" to isPublic,
             "maxPlayers" to MAX_PLAYERS,
             "hostUid" to hostUid,
+            "hostName" to host.displayName,
             "participants" to listOf(participantToMap(host)),
             "imposterCount" to 1,
             "imposterKnowsRole" to true,
@@ -73,7 +76,9 @@ class FindImposterRepository(
             "imposterHintText" to "",
             "imposterUids" to emptyList<String>(),
             "votes" to emptyMap<String, String>(),
-            "createdAtMs" to System.currentTimeMillis(),
+            "createdAtMs" to now,
+            "hostLastActiveAtMs" to now,
+            "lastActivityAtMs" to now,
             "createdAt" to FieldValue.serverTimestamp()
         )
 
@@ -101,7 +106,7 @@ class FindImposterRepository(
 
         for (doc in openRooms) {
             if (PrivateRoomRepository.isUnstartedRoomExpired(doc)) {
-                roomsCollection.document(doc.id).update("status", PrivateRoomRepository.STATUS_EXPIRED)
+                runCatching { roomsCollection.document(doc.id).delete() }
                 continue
             }
             val room = doc.toFindImposterRoom()
@@ -285,18 +290,17 @@ class FindImposterRepository(
             if (!snap.exists()) return
             val room = snap.toFindImposterRoom()
             val remaining = room.participants.filterNot { it.uid == uid }
-            if (remaining.isEmpty()) {
-                if (room.hostUid == uid) {
-                    docRef.delete().awaitImp()
-                }
+            // Rooms expire & close IMMEDIATELY when the creator leaves or the room becomes empty!
+            if (room.hostUid == uid || remaining.isEmpty() || remaining.none { it.uid == room.hostUid }) {
+                runCatching { docRef.update("status", PrivateRoomRepository.STATUS_EXPIRED).awaitImp() }
+                runCatching { docRef.delete().awaitImp() }
             } else {
-                val updates = hashMapOf<String, Any>(
-                    "participants" to remaining.map { participantToMap(it) }
-                )
-                if (room.hostUid == uid) {
-                    updates["hostUid"] = remaining.first().uid
-                }
-                docRef.update(updates).awaitImp()
+                docRef.update(
+                    mapOf(
+                        "participants" to remaining.map { participantToMap(it) },
+                        "lastActivityAtMs" to System.currentTimeMillis()
+                    )
+                ).awaitImp()
             }
         }
     }

@@ -1,7 +1,10 @@
 package com.stepan.stepball
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.util.Consumer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.stepan.stepball.data.AdminControlRepository
 import com.stepan.stepball.data.AuthRepository
 import com.stepan.stepball.data.ClubBuilderRepository
 import com.stepan.stepball.data.CupTrophy
@@ -46,17 +50,26 @@ import com.stepan.stepball.data.FindImposterRepository
 import com.stepan.stepball.data.FriendRequestNotifier
 import com.stepan.stepball.data.FriendsRepository
 import com.stepan.stepball.data.H2HRepository
+import com.stepan.stepball.data.LiveQuizRepository
 import com.stepan.stepball.data.OnlineQuizDuelRepository
 import com.stepan.stepball.data.PresenceRepository
 import com.stepan.stepball.data.PrivateRoomRepository
 import com.stepan.stepball.data.RoadToFinalRepository
 import com.stepan.stepball.data.StepCardRepository
 import com.stepan.stepball.data.StepCrownsRepository
+import com.stepan.stepball.data.StepDorAccountSession
+import com.stepan.stepball.data.StepDorGalaRepository
 import com.stepan.stepball.data.StepHubDailyRepository
+import com.stepan.stepball.data.StepHubTrophyRepository
 import com.stepan.stepball.data.StreakReminderManager
 import com.stepan.stepball.data.TikiTakaEngine
 import com.stepan.stepball.data.TikiTakaOnlineRepository
 import com.stepan.stepball.data.UserStatsRepository
+import com.stepan.stepball.model.AdminBroadcastCategory
+import com.stepan.stepball.model.AdminBroadcastNotification
+import com.stepan.stepball.model.AdminControlRules
+import com.stepan.stepball.model.AdminCustomPopup
+import com.stepan.stepball.model.AdminWorkbenchState
 import com.stepan.stepball.model.DailyMatchLeaderboardEntry
 import com.stepan.stepball.model.DailyObjectiveReward
 import com.stepan.stepball.model.DailyObjectiveType
@@ -68,11 +81,18 @@ import com.stepan.stepball.model.GameMode
 import com.stepan.stepball.model.H2HOutcome
 import com.stepan.stepball.model.OnlineRoomHeader
 import com.stepan.stepball.model.PackOpenResult
+import com.stepan.stepball.model.PublicAppControlState
 import com.stepan.stepball.model.StadiumTier
 import com.stepan.stepball.model.StepCardUtility
 import com.stepan.stepball.model.StepCrownLeaderboardEntry
+import com.stepan.stepball.model.StepDorGalaRules
+import com.stepan.stepball.model.StepDorGalaSnapshot
+import com.stepan.stepball.model.StepDorWinnerRecord
 import com.stepan.stepball.model.StepHubDailyGenerator
+import com.stepan.stepball.model.StepHubTrophyRules
+import com.stepan.stepball.model.StepHubTrophyType
 import com.stepan.stepball.model.StepPackTier
+import com.stepan.stepball.model.TrophyNotificationPayload
 import com.stepan.stepball.model.VaultCosmeticTarget
 import com.stepan.stepball.model.VaultOfferKind
 import androidx.compose.foundation.layout.Box
@@ -87,17 +107,28 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.stepan.stepball.model.UserStats
 import com.stepan.stepball.model.onlineGameModes
+import com.stepan.stepball.ui.components.AccountSuspendedOverlay
+import com.stepan.stepball.ui.components.AdminAnnouncementPopup
 import com.stepan.stepball.ui.components.CelebrationConfettiOverlay
+import com.stepan.stepball.ui.components.GameLockedPopup
+import com.stepan.stepball.ui.components.MaintenanceModeOverlay
 import com.stepan.stepball.ui.components.StepCardModeEntranceOverlay
+import com.stepan.stepball.ui.components.StepCrownsBannerEvent
+import com.stepan.stepball.ui.components.StepCrownsRewardBanner
+import com.stepan.stepball.ui.components.StepDorGalaPopup
+import com.stepan.stepball.ui.components.TrophyCeremonyOverlay
 import com.stepan.stepball.ui.theme.FullRoundedShape
 import com.stepan.stepball.ui.theme.OnSurface
 import com.stepan.stepball.ui.theme.OnSurfaceVariant
 import com.stepan.stepball.ui.theme.Primary
 import com.stepan.stepball.ui.theme.SurfaceContainerLowest
+import com.stepan.stepball.ui.screens.AdminControlCenterScreen
 import com.stepan.stepball.ui.screens.AuthScreen
 import com.stepan.stepball.ui.screens.CareerPathScreen
 import com.stepan.stepball.ui.screens.ClubBuilderEntranceOverlay
@@ -124,16 +155,22 @@ import com.stepan.stepball.ui.screens.PrivateRoomLobbyScreen
 import com.stepan.stepball.ui.screens.ProfileScreen
 import com.stepan.stepball.ui.screens.RoadToFinalEntranceOverlay
 import com.stepan.stepball.ui.screens.RoadToFinalScreen
+import com.stepan.stepball.ui.screens.StepBallonGauntletScreen
 import com.stepan.stepball.ui.screens.StepCardClashScreen
+import com.stepan.stepball.ui.screens.StepCareerAuctionScreen
 import com.stepan.stepball.ui.screens.StepDraftXiScreen
 import com.stepan.stepball.ui.screens.StepHigherLowerScreen
 import com.stepan.stepball.ui.screens.StepHubEntranceOverlay
 import com.stepan.stepball.ui.screens.StepHubLeaderboardScreen
 import com.stepan.stepball.ui.screens.StepHubScreen
+import com.stepan.stepball.ui.screens.StepHubStatsScreen
 import com.stepan.stepball.ui.screens.StepMysteryCardScreen
+import com.stepan.stepball.ui.screens.StepTouchlineManagerScreen
+import com.stepan.stepball.ui.screens.StepVarRefereeScreen
 import com.stepan.stepball.ui.screens.StepPacksScreen
 import com.stepan.stepball.ui.screens.StepRadarScreen
 import com.stepan.stepball.ui.screens.StepShootoutScreen
+import com.stepan.stepball.ui.screens.StepTrebleChallengeScreen
 import com.stepan.stepball.ui.screens.TikiTakaScreen
 import com.stepan.stepball.ui.screens.Top5Screen
 import com.stepan.stepball.ui.screens.WhosTheImpostorScreen
@@ -153,8 +190,10 @@ private sealed interface AppDestination {
     data object RoadToFinal : AppDestination { override val key = "road_to_final" }
     data object ClubBuilder : AppDestination { override val key = "club_builder" }
     data object StepHubLeaderboard : AppDestination { override val key = "stephub_leaderboard" }
+    data object AdminCenter : AppDestination { override val key = "admin_center" }
     data class StepCardGame(val modeId: String) : AppDestination { override val key = "stepcard_$modeId" }
     data object ModeBreakdown : AppDestination { override val key = "mode_breakdown" }
+    data object StepHubStats : AppDestination { override val key = "stephub_stats" }
     data object EditProfile : AppDestination { override val key = "edit_profile" }
     data class FriendProfile(val friend: FriendEntry) : AppDestination { override val key = "friend_${friend.id}" }
     data class OfflineQuiz(val mode: GameMode, val sessionId: Int) : AppDestination {
@@ -182,6 +221,9 @@ class MainActivity : ComponentActivity() {
         val stepCardRepository = StepCardRepository(applicationContext)
         val stepCrownsRepository = StepCrownsRepository(applicationContext)
         val stepHubDailyRepository = StepHubDailyRepository(applicationContext)
+        val stepHubTrophyRepository = StepHubTrophyRepository(applicationContext)
+        val stepDorGalaRepository = StepDorGalaRepository(applicationContext)
+        val adminControlRepository = AdminControlRepository(applicationContext)
         streakReminderManager.rescheduleIfEnabled()
 
         setContent {
@@ -199,6 +241,7 @@ class MainActivity : ComponentActivity() {
                 val profileListState = rememberLazyListState()
                 var activeMode by remember { mutableStateOf<GameMode?>(null) }
                 var showQuizExitDialog by remember { mutableStateOf(false) }
+                var showStepHubExitDialog by remember { mutableStateOf(false) }
                 var activeOnlineRoom by remember { mutableStateOf<OnlineRoomHeader?>(null) }
                 var showRoomExitDialog by remember { mutableStateOf(false) }
                 var showStepHubEntrance by remember { mutableStateOf(false) }
@@ -208,11 +251,19 @@ class MainActivity : ComponentActivity() {
                 var quizSessionId by remember { mutableIntStateOf(0) }
                 var isEditingProfile by remember { mutableStateOf(false) }
                 var isViewingModeBreakdown by remember { mutableStateOf(false) }
+                var isViewingStepHubStats by remember { mutableStateOf(false) }
                 var isInRoadToFinal by remember { mutableStateOf(false) }
                 var isInClubBuilder by remember { mutableStateOf(false) }
                 var isViewingStepHubLeaderboard by remember { mutableStateOf(false) }
+                var isViewingAdminCenter by remember { mutableStateOf(false) }
+                var activeAdminPopup by remember { mutableStateOf<AdminCustomPopup?>(null) }
+                var lockedFeaturePopup by remember { mutableStateOf<Triple<String, String, (() -> Unit)?>?>(null) }
                 var activeStepCardMode by remember { mutableStateOf<String?>(null) }
                 var pendingStepHubPackReveal by remember { mutableStateOf<PackOpenResult?>(null) }
+                var activeTrophyCeremony by remember { mutableStateOf<TrophyNotificationPayload?>(null) }
+                var activeStepCrownsBanner by remember { mutableStateOf<StepCrownsBannerEvent?>(null) }
+                var activeStepDorGalaWinner by remember { mutableStateOf<StepDorWinnerRecord?>(null) }
+                var activeStepDorGalaIsLiveJan1 by remember { mutableStateOf(false) }
                 var viewingFriendProfile by remember { mutableStateOf<FriendEntry?>(null) }
                 var hasNotificationPermission by remember {
                     mutableStateOf(friendRequestNotifier.hasNotificationPermission())
@@ -242,6 +293,7 @@ class MainActivity : ComponentActivity() {
                             activeOnlineRoom = null
                             isEditingProfile = false
                             isViewingModeBreakdown = false
+                            isViewingStepHubStats = false
                             isInRoadToFinal = false
                             isInClubBuilder = false
                             isViewingStepHubLeaderboard = false
@@ -260,12 +312,16 @@ class MainActivity : ComponentActivity() {
                 )
                 val currentUid = currentUser?.uid
 
-                fun leaveActiveOnlineRoom(roomCode: String) {
+                fun leaveActiveOnlineRoom(roomCode: String, noticeMessage: String? = null) {
                     activeOnlineRoom = null
+                    showRoomExitDialog = false
+                    if (!noticeMessage.isNullOrBlank()) {
+                        Toast.makeText(applicationContext, noticeMessage, Toast.LENGTH_SHORT).show()
+                    }
                     val uid = currentUid ?: return
                     scope.launch {
                         // Always retract any pending invites sent by this user for this room,
-                        // and expire/delete the room immediately if this user is the host.
+                        // and expire/delete the room immediately if this user is the host or if emptied.
                         onlineRepository.retractInvitesForRoom(roomCode, uid)
                         val destroyed = privateRoomRepository.destroyRoomIfHost(roomCode, uid)
                         if (!destroyed) {
@@ -283,9 +339,11 @@ class MainActivity : ComponentActivity() {
                         isInRoadToFinal ||
                         isInClubBuilder ||
                         isViewingStepHubLeaderboard ||
+                        isViewingAdminCenter ||
                         activeStepCardMode != null ||
                         isEditingProfile ||
                         isViewingModeBreakdown ||
+                        isViewingStepHubStats ||
                         viewingFriendProfile != null ||
                         tabHistory.isNotEmpty() ||
                         selectedTab != 0
@@ -295,12 +353,20 @@ class MainActivity : ComponentActivity() {
                     when {
                         activeOnlineRoom != null -> showRoomExitDialog = true
                         activeMode != null -> showQuizExitDialog = true
-                        isInRoadToFinal -> isInRoadToFinal = false
+                        isInRoadToFinal -> showStepHubExitDialog = true
                         isInClubBuilder -> isInClubBuilder = false
                         isViewingStepHubLeaderboard -> isViewingStepHubLeaderboard = false
-                        activeStepCardMode != null -> activeStepCardMode = null
+                        isViewingAdminCenter -> isViewingAdminCenter = false
+                        activeStepCardMode != null -> {
+                            if (activeStepCardMode == "step_packs") {
+                                activeStepCardMode = null
+                            } else {
+                                showStepHubExitDialog = true
+                            }
+                        }
                         isEditingProfile -> isEditingProfile = false
                         isViewingModeBreakdown -> isViewingModeBreakdown = false
+                        isViewingStepHubStats -> isViewingStepHubStats = false
                         viewingFriendProfile != null -> viewingFriendProfile = null
                         tabHistory.isNotEmpty() -> {
                             selectedTab = tabHistory.removeAt(tabHistory.lastIndex)
@@ -322,6 +388,10 @@ class MainActivity : ComponentActivity() {
                             Lifecycle.Event.ON_STOP -> {
                                 isAppForeground = false
                                 currentUid?.let { presenceRepository.setOnlineStatus(it, online = false) }
+                                // Going background / offline immediately revokes & closes any active room
+                                activeOnlineRoom?.roomCode?.let { code ->
+                                    leaveActiveOnlineRoom(code)
+                                }
                             }
                             else -> Unit
                         }
@@ -330,6 +400,9 @@ class MainActivity : ComponentActivity() {
                     onDispose {
                         lifecycle.removeObserver(observer)
                         currentUid?.let { presenceRepository.setOnlineStatus(it, online = false) }
+                        activeOnlineRoom?.roomCode?.let { code ->
+                            leaveActiveOnlineRoom(code)
+                        }
                     }
                 }
                 LaunchedEffect(currentUid, isAppForeground) {
@@ -365,6 +438,9 @@ class MainActivity : ComponentActivity() {
                         stepCardRepository.getCatalog().find { it.id == id }
                     }
                     val (boostedXp, captainBonus) = StepCardUtility.applyCaptainXpBonus(activeCap, modeId, xpEarned)
+                    stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.ANY_OFFLINE_QUIZ, 1)
+                    if (correct > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.CORRECT_ANSWERS, correct)
+                    if (boostedXp > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.XP_EARNED, boostedXp)
                     scope.launch {
                         val outcome = statsRepository.recordGameResult(
                             modeId = modeId,
@@ -398,6 +474,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val stepCrownsState by stepCrownsRepository.state.collectAsState()
                 val stepHubDailyState by stepHubDailyRepository.state.collectAsState()
+                val stepHubTrophyState by stepHubTrophyRepository.state.collectAsState()
                 val stepHubLeaderboard by remember(currentUid) {
                     if (currentUid != null) stepCrownsRepository.observeStepHubLeaderboard(currentUid)
                     else flowOf(emptyList<StepCrownLeaderboardEntry>())
@@ -410,29 +487,61 @@ class MainActivity : ComponentActivity() {
                     }
                 }.collectAsState(initial = emptyList())
 
+                LaunchedEffect(currentUid) {
+                    if (currentUid != null) {
+                        LiveQuizRepository.startListening()
+                    } else {
+                        LiveQuizRepository.stopListening()
+                    }
+                }
+
+                val publicAppControl by remember(currentUid) {
+                    if (currentUid != null) adminControlRepository.observePublicControlState()
+                    else flowOf(PublicAppControlState(isLoaded = true))
+                }.collectAsState(initial = PublicAppControlState())
+
+                LaunchedEffect(publicAppControl.liveConfig) {
+                    statsRepository.activeLiveConfig = publicAppControl.liveConfig
+                }
+
+                // Deliver global admin broadcast notifications to all signed-in users
+                LaunchedEffect(currentUid, publicAppControl.broadcasts) {
+                    if (currentUid != null && publicAppControl.broadcasts.isNotEmpty()) {
+                        friendRequestNotifier.notifyForAdminBroadcasts(currentUid, publicAppControl.broadcasts)
+                    }
+                }
+
+                // Show any unseen active admin popup when user enters the game
+                LaunchedEffect(showLoadingScreen, currentUid, publicAppControl.isLoaded, publicAppControl.activePopups, activeStepDorGalaWinner) {
+                    if (!showLoadingScreen && publicAppControl.isLoaded && activeStepDorGalaWinner == null && activeAdminPopup == null) {
+                        val dismissed = adminControlRepository.getDismissedPopupIds(currentUid)
+                        val nextPopup = AdminControlRules.nextUnseenPopup(publicAppControl.activePopups, dismissed)
+                        if (nextPopup != null) {
+                            activeAdminPopup = nextPopup
+                            if (nextPopup.bonusCoins > 0) confettiTrigger += 1
+                        }
+                    }
+                }
+
                 fun awardStepHubCrowns(baseReward: Int, wrongAnswers: Int, wonMatch: Boolean) {
+                    val effectiveBase = publicAppControl.liveConfig.applyCrownsEvent(baseReward)
                     val delta = stepCrownsRepository.recordStepHubMatch(
-                        baseRewardCrowns = baseReward,
+                        baseRewardCrowns = effectiveBase,
                         wrongAnswersCount = wrongAnswers,
                         wonMatch = wonMatch
                     )
+                    stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.ANY_STEPHUB_MATCH, 1)
+                    if (delta.netDelta > 0) {
+                        stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.CROWNS_EARNED, delta.netDelta)
+                    }
                     scope.launch {
                         statsRepository.setTrophiesLocal(delta.newCrowns)
                     }
                     if (delta.promoted) confettiTrigger += 1
-                    val sign = if (delta.netDelta >= 0) "+${delta.netDelta}" else "${delta.netDelta}"
-                    val promoMsg = when {
-                        delta.promoted -> " • PROMOTED to ${delta.newDivision.title}!"
-                        delta.protectedByLegendaryFloor -> " • Legendary Floor Protected!"
-                        delta.shieldSaved > 0 -> " • Shield saved +${delta.shieldSaved}!"
-                        delta.dailySurgeBonus > 0 -> " • Daily +25 Surge!"
-                        else -> ""
-                    }
-                    Toast.makeText(
-                        applicationContext,
-                        "$sign StepCrowns (${delta.newDivision.title})$promoMsg",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    activeStepCrownsBanner = StepCrownsBannerEvent(
+                        id = System.nanoTime(),
+                        delta = delta
+                    )
                 }
 
                 LaunchedEffect(isInRoadToFinal, selectedTab) {
@@ -471,12 +580,18 @@ class MainActivity : ComponentActivity() {
                         stepCardRepository.bindUser(currentUid)
                         stepCrownsRepository.bindUser(currentUid)
                         stepHubDailyRepository.bindUser(currentUid)
+                        stepHubTrophyRepository.bindUser(currentUid)
+                        // Clean up any orphaned rooms left behind by a previous force-close/crash
+                        if (activeOnlineRoom == null) {
+                            privateRoomRepository.closeAllRoomsHostedBy(currentUid)
+                        }
                     } else {
                         roadToFinalRepository.unbindUser()
                         clubBuilderRepository.unbindUser()
                         stepCardRepository.unbindUser()
                         stepCrownsRepository.unbindUser()
                         stepHubDailyRepository.unbindUser()
+                        stepHubTrophyRepository.unbindUser()
                     }
                 }
                 DisposableEffect(Unit) {
@@ -486,6 +601,7 @@ class MainActivity : ComponentActivity() {
                         stepCardRepository.unbindUser()
                         stepCrownsRepository.unbindUser()
                         stepHubDailyRepository.unbindUser()
+                        stepHubTrophyRepository.unbindUser()
                     }
                 }
 
@@ -493,6 +609,193 @@ class MainActivity : ComponentActivity() {
                     if (currentUid != null) friendsRepository.observeFriends(currentUid)
                     else flowOf(emptyList<FriendEntry>())
                 }.collectAsState(initial = emptyList())
+
+                // Notify user in real time whenever a friend wins a StepHub trophy or Annual Ballon d'Or
+                LaunchedEffect(currentUid, friends) {
+                    if (currentUid != null && friends.isNotEmpty()) {
+                        friendRequestNotifier.notifyForFriendTrophies(currentUid, friends)
+                    }
+                }
+
+                // Automatically migrate legacy Road to the Final & Club Builder cups into the unified Trophy Cabinet
+                LaunchedEffect(currentUid, roadToFinalState.unlockedCupTrophies) {
+                    if (roadToFinalState.unlockedCupTrophies.isNotEmpty()) {
+                        stepHubTrophyRepository.syncLegacyCupTrophies(roadToFinalState.unlockedCupTrophies)
+                    }
+                }
+
+                val stepDorAccountSession by remember(currentUid) {
+                    stepDorGalaRepository.observeAccountSession(currentUid)
+                }.collectAsState(initial = StepDorAccountSession())
+
+                val adminWorkbench by remember(currentUid, stepDorAccountSession.isAdmin) {
+                    if (currentUid != null && stepDorAccountSession.isAdmin) {
+                        adminControlRepository.observeAdminWorkbench(isAdmin = true)
+                    } else {
+                        flowOf(AdminWorkbenchState())
+                    }
+                }.collectAsState(initial = AdminWorkbenchState())
+
+                fun isFeatureLockedForUser(
+                    modeId: String? = null,
+                    tabKey: String? = null,
+                    title: String = "Temporarily Locked",
+                    onAdminBypass: (() -> Unit)? = null
+                ): Boolean {
+                    val cfg = publicAppControl.liveConfig
+                    if (tabKey != null && cfg.isTabLocked(tabKey)) {
+                        lockedFeaturePopup = Triple(title, cfg.lockReasonForTab(tabKey), onAdminBypass)
+                        return true
+                    }
+                    if (modeId != null && cfg.isModeLocked(modeId)) {
+                        lockedFeaturePopup = Triple(title, cfg.lockReasonForMode(modeId), onAdminBypass)
+                        return true
+                    }
+                    return false
+                }
+
+                fun openAdminStepDorGalaPreview() {
+                    if (!stepDorAccountSession.isAdmin) return
+                    val serverYear = stepDorAccountSession.verifiedServerDate?.year
+                        ?: java.time.LocalDate.now().year
+                    val topEntry = stepHubLeaderboard.maxByOrNull { it.yearlyCrownsFor(serverYear) }
+                    activeStepDorGalaWinner = if (topEntry != null) {
+                        StepDorWinnerRecord(
+                            year = serverYear,
+                            uid = topEntry.uid,
+                            displayName = topEntry.displayName,
+                            username = topEntry.username,
+                            initials = topEntry.initials,
+                            profilePhotoData = topEntry.profilePhotoData,
+                            yearlyCrowns = maxOf(topEntry.yearlyCrownsFor(serverYear), topEntry.crowns),
+                            totalTrophiesWon = maxOf(stepHubTrophyState.totalTrophiesWon, 4),
+                            level = if (topEntry.isCurrentUser) userStats.currentLevel else 22,
+                            accuracyPercent = if (topEntry.isCurrentUser) userStats.accuracyPercent else 89,
+                            gamesPlayed = maxOf(topEntry.gamesPlayed, 64),
+                            bestStreak = maxOf(topEntry.winStreak, 9),
+                            divisionTitle = topEntry.division.title,
+                            clubName = if (topEntry.isCurrentUser) clubState.clubName else "StepBall FC",
+                            stadiumName = if (topEntry.isCurrentUser) clubState.stadiumName else "Step Arena",
+                            stepDorTitlesCount = 1,
+                            isCurrentUser = topEntry.isCurrentUser
+                        )
+                    } else {
+                        StepDorWinnerRecord(
+                            year = serverYear,
+                            uid = currentUid ?: "preview_champ",
+                            displayName = userStats.profile.displayName.ifBlank { userStats.name },
+                            username = userStats.profile.username.trim().removePrefix("@"),
+                            initials = userStats.initials.ifBlank { "AD" },
+                            profilePhotoData = userStats.profile.profilePhotoPath,
+                            yearlyCrowns = maxOf(stepCrownsState.currentYearCrowns, 8_450),
+                            totalTrophiesWon = maxOf(stepHubTrophyState.totalTrophiesWon, 6),
+                            level = userStats.currentLevel,
+                            accuracyPercent = userStats.accuracyPercent.coerceAtLeast(86),
+                            gamesPlayed = userStats.gamesPlayed.coerceAtLeast(75),
+                            bestStreak = userStats.bestStreak.coerceAtLeast(11),
+                            divisionTitle = stepCrownsState.division.title,
+                            clubName = clubState.clubName,
+                            stadiumName = clubState.stadiumName,
+                            stepDorTitlesCount = 1,
+                            isCurrentUser = true
+                        )
+                    }
+                    activeStepDorGalaIsLiveJan1 = true
+                    confettiTrigger += 1
+                }
+
+                val stepDorGalaSnapshot by remember(currentUid, stepDorAccountSession.verifiedServerDate) {
+                    stepDorGalaRepository.observeGalaSnapshot(
+                        currentUid = currentUid,
+                        verifiedServerDate = stepDorAccountSession.verifiedServerDate
+                    )
+                }.collectAsState(initial = StepDorGalaSnapshot())
+
+                // Notify the Step d'Or winner when other players send applause / congratulations
+                LaunchedEffect(currentUid, stepDorGalaSnapshot.congratulationsByYear) {
+                    if (currentUid != null) {
+                        val allCongrats = stepDorGalaSnapshot.congratulationsByYear.values.flatten()
+                        friendRequestNotifier.notifyForStepDorCongratulations(currentUid, allCongrats)
+                    }
+                }
+
+                // Annual January 1st Step d'Or Gala: strictly verified against Firebase server date (immune to device clock spoofing)
+                LaunchedEffect(
+                    currentUid,
+                    stepDorAccountSession.verifiedServerDate,
+                    stepHubLeaderboard,
+                    stepHubTrophyState.lastClaimedBallonDorYear,
+                    clubState,
+                    userStats.gamesPlayed
+                ) {
+                    val serverDate = stepDorAccountSession.verifiedServerDate ?: return@LaunchedEffect
+                    val awardYear = StepHubTrophyRules.eligibleBallonDorYear(
+                        now = serverDate,
+                        lastClaimedYear = stepHubTrophyState.lastClaimedBallonDorYear,
+                        allTimeLeaderboard = stepHubLeaderboard,
+                        currentUid = currentUid
+                    )
+                    if (awardYear != null && currentUid != null) {
+                        val displayName = userStats.profile.displayName.ifBlank { userStats.name }
+                        val myEntry = stepHubLeaderboard.firstOrNull { it.uid == currentUid }
+                        val yearlyCrowns = maxOf(
+                            myEntry?.yearlyCrownsFor(awardYear) ?: 0,
+                            stepCrownsState.previousYearCrowns.takeIf { stepCrownsState.previousYear == awardYear } ?: 0,
+                            stepCrownsState.annualCrowns,
+                            stepCrownsState.crowns
+                        )
+                        val payload = stepHubTrophyRepository.awardTrophy(
+                            type = StepHubTrophyType.BALLON_DOR,
+                            winnerName = displayName,
+                            year = awardYear
+                        )
+                        val winnerRecord = StepDorWinnerRecord(
+                            year = awardYear,
+                            uid = currentUid,
+                            displayName = displayName,
+                            username = userStats.profile.username.trim().removePrefix("@"),
+                            initials = userStats.initials.ifBlank { displayName.take(2).uppercase() },
+                            profilePhotoData = userStats.profile.profilePhotoPath,
+                            yearlyCrowns = yearlyCrowns,
+                            totalTrophiesWon = stepHubTrophyState.totalTrophiesWon + 1,
+                            level = userStats.currentLevel,
+                            accuracyPercent = userStats.accuracyPercent,
+                            gamesPlayed = maxOf(userStats.gamesPlayed, stepCrownsState.gamesPlayed),
+                            bestStreak = maxOf(userStats.bestStreak, stepCrownsState.winStreak),
+                            divisionTitle = stepCrownsState.division.title,
+                            clubName = clubState.clubName,
+                            stadiumName = clubState.stadiumName,
+                            stepDorTitlesCount = (stepHubTrophyState.earned[StepHubTrophyType.BALLON_DOR.id]?.count ?: 0) + 1,
+                            awardedAtMs = System.currentTimeMillis(),
+                            isCurrentUser = true
+                        )
+                        stepDorGalaRepository.recordWinnerSnapshot(currentUid, winnerRecord)
+                        if (StepDorGalaRules.isJan1GalaDay(serverDate)) {
+                            stepDorGalaRepository.markJan1GalaPopupSeen(currentUid, awardYear)
+                            activeStepDorGalaWinner = winnerRecord
+                            activeStepDorGalaIsLiveJan1 = true
+                        } else {
+                            activeTrophyCeremony = payload
+                        }
+                        confettiTrigger += 1
+                    }
+                }
+
+                // Every server-verified January 1st, ALL users entering the game see the Step d'Or Winner Gala Popup!
+                LaunchedEffect(showLoadingScreen, currentUid, stepDorGalaSnapshot.isLoaded, stepDorGalaSnapshot.activeJan1Winner) {
+                    if (!showLoadingScreen && stepDorGalaSnapshot.isLoaded) {
+                        val liveWinner = stepDorGalaSnapshot.activeJan1Winner
+                        if (liveWinner != null &&
+                            activeStepDorGalaWinner == null &&
+                            !stepDorGalaRepository.hasSeenJan1GalaPopup(currentUid, liveWinner.year)
+                        ) {
+                            stepDorGalaRepository.markJan1GalaPopupSeen(currentUid, liveWinner.year)
+                            activeStepDorGalaWinner = liveWinner
+                            activeStepDorGalaIsLiveJan1 = true
+                            confettiTrigger += 1
+                        }
+                    }
+                }
 
                 val globalPlayers by remember(currentUid) {
                     if (currentUid != null) friendsRepository.observeGlobalLeaderboard(currentUid)
@@ -516,14 +819,23 @@ class MainActivity : ComponentActivity() {
 
                 val activeRoomCode = activeOnlineRoom?.roomCode
                 var liveRoomHeader by remember(activeRoomCode) { mutableStateOf(activeOnlineRoom) }
+                var lastRoomInteractionMs by remember(activeRoomCode) { mutableLongStateOf(System.currentTimeMillis()) }
 
-                // Observe live room transitions; only auto-exit if a room that existed is deleted by the host
+                // Admin startup sweep: automatically purge stale/expired legacy rooms in online_rooms
+                LaunchedEffect(currentUid, stepDorAccountSession.isAdmin) {
+                    if (currentUid != null && stepDorAccountSession.isAdmin) {
+                        privateRoomRepository.purgeExpiredRooms()
+                    }
+                }
+
+                // Observe live room transitions; auto-exit if the room is deleted, expired, or abandoned
                 LaunchedEffect(activeRoomCode) {
                     if (activeRoomCode == null) {
                         liveRoomHeader = null
                         showRoomExitDialog = false
                         return@LaunchedEffect
                     }
+                    lastRoomInteractionMs = System.currentTimeMillis()
                     var sawExistingRoom = false
                     privateRoomRepository.observeRoomHeader(activeRoomCode).collect { header ->
                         if (header != null) {
@@ -533,6 +845,95 @@ class MainActivity : ComponentActivity() {
                             liveRoomHeader = null
                             showRoomExitDialog = false
                             activeOnlineRoom = null
+                            Toast.makeText(
+                                applicationContext,
+                                "Room closed.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+
+                // Active room heartbeat + AFK instant close (host) + stale host heartbeat check (guest)
+                val activeRoomHostUid = liveRoomHeader?.hostUid.orEmpty()
+                LaunchedEffect(activeRoomCode, currentUid, activeRoomHostUid) {
+                    val code = activeRoomCode ?: return@LaunchedEffect
+                    val uid = currentUid ?: return@LaunchedEffect
+                    while (activeOnlineRoom?.roomCode == code) {
+                        val now = System.currentTimeMillis()
+                        val isHost = activeRoomHostUid.isBlank() || activeRoomHostUid == uid
+                        if (isHost) {
+                            if (now - lastRoomInteractionMs >= PrivateRoomRepository.HOST_AFK_TIMEOUT_MS) {
+                                leaveActiveOnlineRoom(
+                                    roomCode = code,
+                                    noticeMessage = "Room closed due to inactivity (AFK)."
+                                )
+                                break
+                            }
+                            privateRoomRepository.touchRoomHeartbeat(code, uid, isHost = true)
+                        } else {
+                            // Guest check: if host heartbeat stopped for > 35s, revoke & close room immediately
+                            val lastHostBeat = liveRoomHeader?.hostLastActiveAtMs ?: 0L
+                            if (lastHostBeat > 0L && (now - lastHostBeat) >= PrivateRoomRepository.HOST_OFFLINE_GRACE_MS) {
+                                privateRoomRepository.forceExpireAndDeleteRoom(code)
+                                leaveActiveOnlineRoom(
+                                    roomCode = code,
+                                    noticeMessage = "Room closed — host went AFK or offline."
+                                )
+                                break
+                            }
+                            privateRoomRepository.touchRoomHeartbeat(code, uid, isHost = false)
+                        }
+                        delay(PrivateRoomRepository.HOST_HEARTBEAT_INTERVAL_MS)
+                    }
+                }
+
+                // Guest watches creator's live presence: the instant the host goes offline, close the room
+                LaunchedEffect(activeRoomCode, currentUid, activeRoomHostUid) {
+                    val code = activeRoomCode ?: return@LaunchedEffect
+                    val uid = currentUid ?: return@LaunchedEffect
+                    if (activeRoomHostUid.isBlank() || activeRoomHostUid == uid) return@LaunchedEffect
+                    var sawHostOnline = false
+                    privateRoomRepository.observeHostOnline(activeRoomHostUid).collect { hostIsOnline ->
+                        if (hostIsOnline) {
+                            sawHostOnline = true
+                        } else if (sawHostOnline && activeOnlineRoom?.roomCode == code) {
+                            privateRoomRepository.forceExpireAndDeleteRoom(code)
+                            leaveActiveOnlineRoom(
+                                roomCode = code,
+                                noticeMessage = "Room closed — host went offline."
+                            )
+                        }
+                    }
+                }
+
+                // Network disconnect guard: if the device drops offline while in a room, close immediately
+                DisposableEffect(activeRoomCode) {
+                    val code = activeRoomCode
+                    if (code == null) {
+                        onDispose { }
+                    } else {
+                        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                        val callback = object : ConnectivityManager.NetworkCallback() {
+                            override fun onLost(network: Network) {
+                                runOnUiThread {
+                                    if (activeOnlineRoom?.roomCode == code) {
+                                        leaveActiveOnlineRoom(
+                                            roomCode = code,
+                                            noticeMessage = "You went offline — room closed."
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        val registered = runCatching {
+                            cm?.registerDefaultNetworkCallback(callback)
+                            cm != null
+                        }.getOrDefault(false)
+                        onDispose {
+                            if (registered) {
+                                runCatching { cm?.unregisterNetworkCallback(callback) }
+                            }
                         }
                     }
                 }
@@ -602,8 +1003,10 @@ class MainActivity : ComponentActivity() {
                         isInRoadToFinal -> AppDestination.RoadToFinal
                         isInClubBuilder -> AppDestination.ClubBuilder
                         isViewingStepHubLeaderboard -> AppDestination.StepHubLeaderboard
+                        isViewingAdminCenter && stepDorAccountSession.isAdmin -> AppDestination.AdminCenter
                         activeStepCardMode != null -> AppDestination.StepCardGame(activeStepCardMode!!)
                         isViewingModeBreakdown -> AppDestination.ModeBreakdown
+                        isViewingStepHubStats -> AppDestination.StepHubStats
                         isEditingProfile -> AppDestination.EditProfile
                         viewingFriendProfile != null -> AppDestination.FriendProfile(viewingFriendProfile!!)
                         activeMode != null -> AppDestination.OfflineQuiz(activeMode!!, quizSessionId)
@@ -666,6 +1069,19 @@ class MainActivity : ComponentActivity() {
                             val roomModeId = effectiveHeader.modeId
                             val roomUid = destination.uid
 
+                            // Non-consuming pointer observer resets AFK timer on every interaction
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(roomCode) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent(PointerEventPass.Initial)
+                                                lastRoomInteractionMs = System.currentTimeMillis()
+                                            }
+                                        }
+                                    }
+                            ) {
                             when {
                                 roomStatus == PrivateRoomRepository.STATUS_SELECTING_GAME -> {
                                     PrivateRoomLobbyScreen(
@@ -834,6 +1250,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             }
+                            }
                         }
                         AppDestination.RoadToFinal -> {
                             RoadToFinalScreen(
@@ -848,6 +1265,12 @@ class MainActivity : ComponentActivity() {
                                         correctAnswers = correct,
                                         earnedTrophies = earnedTrophies
                                     )
+                                    if (outcome.newlyWonCup) {
+                                        stepHubTrophyRepository.awardTrophy(
+                                            type = StepHubTrophyType.CHAMPIONS_CUP,
+                                            winnerName = resolvedPlayerName()
+                                        )
+                                    }
                                     if (outcome.newlyWonCup || outcome.qualifiedStage) {
                                         confettiTrigger += 1
                                     }
@@ -879,7 +1302,7 @@ class MainActivity : ComponentActivity() {
                                 onStartNewSeasonDraw = {
                                     roadToFinalRepository.startNewSeasonDraw()
                                 },
-                                onBackClick = { isInRoadToFinal = false }
+                                onBackClick = { showStepHubExitDialog = true }
                             )
                         }
                         AppDestination.ClubBuilder -> {
@@ -887,6 +1310,8 @@ class MainActivity : ComponentActivity() {
                                 userStats = userStats,
                                 clubState = clubState,
                                 unlockedCupTrophies = roadToFinalState.unlockedCupTrophies,
+                                stepHubTrophyState = stepHubTrophyState,
+                                onTogglePinTrophy = { id -> stepHubTrophyRepository.togglePinnedTrophy(id) },
                                 onUpgradeStadium = { costCoins ->
                                     val spent = statsRepository.spendCoins(costCoins, uid = currentUid)
                                     if (!spent) {
@@ -905,6 +1330,11 @@ class MainActivity : ComponentActivity() {
                                                     earnedAtMs = System.currentTimeMillis()
                                                 )
                                             )
+                                            val payload = stepHubTrophyRepository.awardTrophy(
+                                                type = StepHubTrophyType.ARCHITECTS_CROWN,
+                                                winnerName = resolvedPlayerName()
+                                            )
+                                            activeTrophyCeremony = payload
                                             confettiTrigger += 1
                                         }
                                         Result.success(upgraded)
@@ -947,6 +1377,11 @@ class MainActivity : ComponentActivity() {
                                     val earned = clubBuilderRepository.markMatchdayIncomeClaimed()
                                     if (earned > 0) {
                                         statsRepository.awardCoins(earned, uid = currentUid)
+                                        awardStepHubCrowns(
+                                            baseReward = 25,
+                                            wrongAnswers = 0,
+                                            wonMatch = true
+                                        )
                                     }
                                     earned
                                 },
@@ -967,6 +1402,11 @@ class MainActivity : ComponentActivity() {
                                     username = userStats.profile.username.ifBlank { existingMe?.username.orEmpty() },
                                     initials = resolvedPlayerInitials(),
                                     crowns = effectiveCrowns,
+                                    allTimeCrowns = maxOf(stepCrownsState.allTimeCrowns, existingMe?.allTimeCrowns ?: 0, effectiveCrowns),
+                                    annualCrowns = maxOf(stepCrownsState.annualCrowns, existingMe?.annualCrowns ?: 0, effectiveCrowns),
+                                    annualCrownsYear = stepCrownsState.annualCrownsYear,
+                                    previousYearCrowns = maxOf(stepCrownsState.previousYearCrowns, existingMe?.previousYearCrowns ?: 0),
+                                    previousYear = if (stepCrownsState.previousYear > 0) stepCrownsState.previousYear else (existingMe?.previousYear ?: 0),
                                     legendaryLocked = effectiveLocked,
                                     winStreak = maxOf(stepCrownsState.winStreak, existingMe?.winStreak ?: 0),
                                     gamesPlayed = maxOf(stepCrownsState.gamesPlayed, existingMe?.gamesPlayed ?: 0),
@@ -995,7 +1435,119 @@ class MainActivity : ComponentActivity() {
                                 crownsState = syncedState,
                                 leaderboardEntries = mergedBoard,
                                 friendUids = friends.map { it.id }.toSet(),
+                                previousStepDorWinners = stepDorGalaSnapshot.previousWinners,
+                                stepDorCongratsByYear = stepDorGalaSnapshot.congratulationsByYear,
+                                isAdmin = stepDorAccountSession.isAdmin,
+                                onAdminPreviewStepDorGala = { openAdminStepDorGalaPreview() },
+                                onOpenStepDorWinner = { winnerRecord ->
+                                    activeStepDorGalaWinner = winnerRecord
+                                    val serverDate = stepDorAccountSession.verifiedServerDate
+                                    activeStepDorGalaIsLiveJan1 = serverDate != null &&
+                                        StepDorGalaRules.isJan1GalaDay(serverDate) &&
+                                        winnerRecord.year == serverDate.year - 1
+                                },
                                 onBackClick = { isViewingStepHubLeaderboard = false }
+                            )
+                        }
+                        AppDestination.AdminCenter -> {
+                            AdminControlCenterScreen(
+                                adminName = resolvedPlayerName(),
+                                verifiedServerDate = stepDorAccountSession.verifiedServerDate,
+                                liveConfig = publicAppControl.liveConfig,
+                                workbench = adminWorkbench,
+                                onSaveLiveConfig = { updated ->
+                                    adminControlRepository.saveLiveConfig(updated, resolvedPlayerName()) { res ->
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            if (res.isSuccess) "Live changes published to all users!" else "Error: ${res.exceptionOrNull()?.localizedMessage}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                onCreatePopup = { popup ->
+                                    adminControlRepository.createPopup(popup, resolvedPlayerName()) { res ->
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            if (res.isSuccess) "Popup published live!" else "Error: ${res.exceptionOrNull()?.localizedMessage}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                onTogglePopupActive = { id, active ->
+                                    adminControlRepository.togglePopupActive(id, active) {}
+                                },
+                                onDeletePopup = { id ->
+                                    adminControlRepository.deletePopup(id) { res ->
+                                        if (res.isSuccess) Toast.makeText(this@MainActivity, "Popup deleted", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onSendBroadcast = { broadcast ->
+                                    adminControlRepository.sendBroadcast(broadcast, resolvedPlayerName()) { res ->
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            if (res.isSuccess) "Notification broadcasted to all users!" else "Error: ${res.exceptionOrNull()?.localizedMessage}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                onDeleteBroadcast = { id ->
+                                    adminControlRepository.deleteBroadcast(id) {}
+                                },
+                                onAddRoadmapItem = { item ->
+                                    adminControlRepository.addRoadmapItem(item) { res ->
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            if (res.isSuccess) "Upcoming change added!" else "Error: ${res.exceptionOrNull()?.localizedMessage}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                onSeedDefaultRoadmap = {
+                                    adminControlRepository.seedDefaultRoadmap { res ->
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            if (res.isSuccess) "Starter roadmap loaded!" else "Error: ${res.exceptionOrNull()?.localizedMessage}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                onUpdateRoadmapStatus = { id, st ->
+                                    adminControlRepository.updateRoadmapStatus(id, st) {}
+                                },
+                                onDeleteRoadmapItem = { id ->
+                                    adminControlRepository.deleteRoadmapItem(id) {}
+                                },
+                                onUpdateReportStatus = { id, status ->
+                                    adminControlRepository.updateReportStatus(id, status) {}
+                                },
+                                onDeleteReport = { id ->
+                                    adminControlRepository.deleteReport(id) {}
+                                },
+                                onGrantPlayerReward = { targetUid, coins, crowns ->
+                                    adminControlRepository.grantPlayerReward(targetUid, coins, crowns) { res ->
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            if (res.isSuccess) "Gift sent to player!" else "Error: ${res.exceptionOrNull()?.localizedMessage}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                onPreviewStepDorGala = { openAdminStepDorGalaPreview() },
+                                onSendLocalTestNotification = {
+                                    friendRequestNotifier.postAdminBroadcastNotification(
+                                        AdminBroadcastNotification(
+                                            id = "local_test_${System.currentTimeMillis()}",
+                                            title = "Admin Push Test",
+                                            body = "Notifications are working cleanly on your device!",
+                                            category = AdminBroadcastCategory.UPDATE,
+                                            targetTab = 0,
+                                            createdAtMs = System.currentTimeMillis(),
+                                            createdBy = resolvedPlayerName()
+                                        )
+                                    )
+                                    Toast.makeText(this@MainActivity, "Local test notification sent!", Toast.LENGTH_SHORT).show()
+                                },
+                                onBackClick = { isViewingAdminCenter = false }
                             )
                         }
                         is AppDestination.StepCardGame -> {
@@ -1040,6 +1592,11 @@ class MainActivity : ComponentActivity() {
                                             } else {
                                                 stepHubDailyRepository.markDailySbcCompleted()
                                                 stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.OPEN_PACK, 1)
+                                                awardStepHubCrowns(
+                                                    baseReward = 30,
+                                                    wrongAnswers = 0,
+                                                    wonMatch = true
+                                                )
                                                 Result.success(result)
                                             }
                                         }
@@ -1056,7 +1613,13 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onSetCaptainCard = { cardId -> stepCardRepository.setCaptainCard(cardId) },
                                     onTogglePinnedCard = { cardId -> stepCardRepository.togglePinnedCard(cardId) },
-                                    onBackClick = { activeStepCardMode = null }
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
                                 )
                                 "step_clash" -> StepCardClashScreen(
                                     catalog = stepCardCatalog,
@@ -1088,7 +1651,13 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = { activeStepCardMode = null }
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
                                 )
                                 "step_draft" -> StepDraftXiScreen(
                                     catalog = stepCardCatalog,
@@ -1118,7 +1687,13 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = { activeStepCardMode = null }
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
                                 )
                                 "step_higher_lower" -> StepHigherLowerScreen(
                                     catalog = stepCardCatalog,
@@ -1142,7 +1717,13 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = { activeStepCardMode = null }
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
                                 )
                                 "step_mystery" -> StepMysteryCardScreen(
                                     catalog = stepCardCatalog,
@@ -1168,7 +1749,13 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = { activeStepCardMode = null }
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
                                 )
                                 "step_daily_match" -> StepMysteryCardScreen(
                                     catalog = stepCardCatalog,
@@ -1196,15 +1783,25 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = { activeStepCardMode = null }
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
                                 )
                                 "step_shootout" -> StepShootoutScreen(
                                     catalog = stepCardCatalog,
                                     totalShootoutWins = stepCardState.shootoutWins,
                                     onMatchFinished = { won, playerGoals, _, missedKicks, topBinsCount, xpEarned, coinsEarned ->
                                         stepCardRepository.recordShootoutResult(won, topBinsCount)
+                                        stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.SHOOTOUT_MATCH, 1)
+                                        if (topBinsCount > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.SHOOTOUT_TOP_BINS, topBinsCount)
+                                        if (playerGoals > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.CORRECT_ANSWERS, playerGoals)
                                         if (won) confettiTrigger += 1
                                         val (boostedXp, _) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, "step_shootout", xpEarned)
+                                        if (boostedXp > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.XP_EARNED, boostedXp)
                                         awardStepHubCrowns(
                                             baseReward = if (won) (60 + topBinsCount * 3).coerceAtMost(75) else 25,
                                             wrongAnswers = missedKicks,
@@ -1221,7 +1818,13 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = { activeStepCardMode = null }
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
                                 )
                                 "step_radar" -> StepRadarScreen(
                                     catalog = stepCardCatalog,
@@ -1243,8 +1846,13 @@ class MainActivity : ComponentActivity() {
                                             won = won,
                                             guessCount = guessCount
                                         )
-                                        if (won) confettiTrigger += 1
+                                        if (won) {
+                                            confettiTrigger += 1
+                                            stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.RADAR_WIN, 1)
+                                            stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.CORRECT_ANSWERS, 1)
+                                        }
                                         val (boostedXp, _) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, "step_radar", xpEarned)
+                                        if (boostedXp > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.XP_EARNED, boostedXp)
                                         val baseCrowns = when {
                                             !won -> 25
                                             guessCount <= 3 -> 75
@@ -1253,7 +1861,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         awardStepHubCrowns(
                                             baseReward = baseCrowns,
-                                            wrongAnswers = if (won) (guessCount - 1).coerceAtLeast(0) else 3,
+                                            wrongAnswers = if (won) ((guessCount - 3).coerceAtLeast(0)).coerceAtMost(2) else 3,
                                             wonMatch = won
                                         )
                                         scope.launch {
@@ -1267,7 +1875,221 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     },
-                                    onBackClick = { activeStepCardMode = null }
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
+                                )
+                                "step_treble" -> StepTrebleChallengeScreen(
+                                    trebleCount = stepHubTrophyState.earned[StepHubTrophyType.CONTINENTAL_TREBLE.id]?.count ?: 0,
+                                    onRunFinished = { highestTrophy, legsCleared, correct, wrong, xpEarned, coinsEarned ->
+                                        if (highestTrophy != null) {
+                                            val payload = stepHubTrophyRepository.awardTrophy(
+                                                type = highestTrophy,
+                                                winnerName = resolvedPlayerName()
+                                            )
+                                            activeTrophyCeremony = payload
+                                            confettiTrigger += 1
+                                        }
+                                        stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.TREBLE_MATCH, 1)
+                                        if (correct > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.CORRECT_ANSWERS, correct)
+                                        val (boostedXp, _) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, "step_treble", xpEarned)
+                                        if (boostedXp > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.XP_EARNED, boostedXp)
+                                        awardStepHubCrowns(
+                                            baseReward = when (legsCleared) {
+                                                3 -> 75
+                                                2 -> 55
+                                                1 -> 40
+                                                else -> 25
+                                            },
+                                            wrongAnswers = wrong,
+                                            wonMatch = legsCleared >= 1
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_treble",
+                                                correctAnswers = correct,
+                                                totalQuestions = (correct + wrong).coerceAtLeast(1),
+                                                xpEarned = boostedXp,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
+                                )
+                                "step_gauntlet" -> StepBallonGauntletScreen(
+                                    gauntletWins = stepHubTrophyState.earned[StepHubTrophyType.LEGENDS_GAUNTLET.id]?.count ?: 0,
+                                    onOpenLeaderboard = {
+                                        activeStepCardMode = null
+                                        isViewingStepHubLeaderboard = true
+                                    },
+                                    onRunFinished = { clearedAll, correct, wrong, xpEarned, coinsEarned ->
+                                        if (clearedAll) {
+                                            val payload = stepHubTrophyRepository.awardTrophy(
+                                                type = StepHubTrophyType.LEGENDS_GAUNTLET,
+                                                winnerName = resolvedPlayerName()
+                                            )
+                                            activeTrophyCeremony = payload
+                                            confettiTrigger += 1
+                                        }
+                                        if (correct > 0) {
+                                            stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.GAUNTLET_CORRECT, correct)
+                                            stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.CORRECT_ANSWERS, correct)
+                                        }
+                                        val (boostedXp, _) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, "step_gauntlet", xpEarned)
+                                        if (boostedXp > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.XP_EARNED, boostedXp)
+                                        awardStepHubCrowns(
+                                            baseReward = if (clearedAll) 75 else (25 + correct * 4).coerceAtMost(60),
+                                            wrongAnswers = wrong,
+                                            wonMatch = clearedAll
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_gauntlet",
+                                                correctAnswers = correct,
+                                                totalQuestions = (correct + wrong).coerceAtLeast(1),
+                                                xpEarned = boostedXp,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
+                                )
+                                "step_auction" -> StepCareerAuctionScreen(
+                                    catalog = stepCardCatalog,
+                                    directorTrophyCount = stepHubTrophyState.earned[StepHubTrophyType.DIRECTOR_OF_FOOTBALL.id]?.count ?: 0,
+                                    onAuctionFinished = { wonTrophy, avgOvr, _, xpEarned, coinsEarned ->
+                                        if (wonTrophy) {
+                                            val payload = stepHubTrophyRepository.awardTrophy(
+                                                type = StepHubTrophyType.DIRECTOR_OF_FOOTBALL,
+                                                winnerName = resolvedPlayerName()
+                                            )
+                                            activeTrophyCeremony = payload
+                                            confettiTrigger += 1
+                                        }
+                                        stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.AUCTION_SIGN, if (wonTrophy) 5 else 3)
+                                        val (boostedXp, _) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, "step_auction", xpEarned)
+                                        if (boostedXp > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.XP_EARNED, boostedXp)
+                                        awardStepHubCrowns(
+                                            baseReward = if (wonTrophy) (60 + (avgOvr - 81) * 3).coerceIn(60, 75) else 25,
+                                            wrongAnswers = if (wonTrophy) 0 else 2,
+                                            wonMatch = wonTrophy
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_auction",
+                                                correctAnswers = if (wonTrophy) 5 else 2,
+                                                totalQuestions = 5,
+                                                xpEarned = boostedXp,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
+                                )
+                                "step_var" -> StepVarRefereeScreen(
+                                    goldenWhistleCount = stepHubTrophyState.earned[StepHubTrophyType.GOLDEN_WHISTLE.id]?.count ?: 0,
+                                    onShiftFinished = { wonTrophy, correctCalls, missedCalls, _, xpEarned, coinsEarned, crownsBase ->
+                                        if (wonTrophy) {
+                                            val payload = stepHubTrophyRepository.awardTrophy(
+                                                type = StepHubTrophyType.GOLDEN_WHISTLE,
+                                                winnerName = resolvedPlayerName()
+                                            )
+                                            activeTrophyCeremony = payload
+                                            confettiTrigger += 1
+                                        }
+                                        if (correctCalls > 0) {
+                                            stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.VAR_CALLS, correctCalls)
+                                            stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.CORRECT_ANSWERS, correctCalls)
+                                        }
+                                        val (boostedXp, _) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, "step_var", xpEarned)
+                                        if (boostedXp > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.XP_EARNED, boostedXp)
+                                        awardStepHubCrowns(
+                                            baseReward = crownsBase,
+                                            wrongAnswers = missedCalls,
+                                            wonMatch = wonTrophy
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_var",
+                                                correctAnswers = correctCalls,
+                                                totalQuestions = (correctCalls + missedCalls).coerceAtLeast(1),
+                                                xpEarned = boostedXp,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
+                                )
+                                "step_manager" -> StepTouchlineManagerScreen(
+                                    clubState = clubState,
+                                    managerTrophyCount = stepHubTrophyState.earned[StepHubTrophyType.MANAGER_OF_THE_YEAR.id]?.count ?: 0,
+                                    onMatchFinished = { won, draw, goalsFor, goalsAgainst, xpEarned, coinsEarned, crownsBase ->
+                                        if (won) {
+                                            val payload = stepHubTrophyRepository.awardTrophy(
+                                                type = StepHubTrophyType.MANAGER_OF_THE_YEAR,
+                                                winnerName = resolvedPlayerName()
+                                            )
+                                            activeTrophyCeremony = payload
+                                            confettiTrigger += 1
+                                        }
+                                        stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.MANAGER_MATCH, 1)
+                                        val (boostedXp, _) = StepCardUtility.applyCaptainXpBonus(activeCaptainCard, "step_manager", xpEarned)
+                                        if (boostedXp > 0) stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.XP_EARNED, boostedXp)
+                                        awardStepHubCrowns(
+                                            baseReward = crownsBase,
+                                            wrongAnswers = goalsAgainst,
+                                            wonMatch = won
+                                        )
+                                        scope.launch {
+                                            statsRepository.recordGameResult(
+                                                modeId = "step_manager",
+                                                correctAnswers = if (won) 3 else if (draw) 1 else 0,
+                                                totalQuestions = 3,
+                                                xpEarned = boostedXp,
+                                                uid = currentUid,
+                                                coinRewardOverride = coinsEarned
+                                            )
+                                        }
+                                    },
+                                    onBackClick = {
+                                        if (destination.modeId == "step_packs") {
+                                            activeStepCardMode = null
+                                        } else {
+                                            showStepHubExitDialog = true
+                                        }
+                                    }
                                 )
                                 else -> {
                                     activeStepCardMode = null
@@ -1278,6 +2100,36 @@ class MainActivity : ComponentActivity() {
                             ModeBreakdownScreen(
                                 userStats = userStats,
                                 onBackClick = { isViewingModeBreakdown = false }
+                            )
+                        }
+                        AppDestination.StepHubStats -> {
+                            val statsUnifiedCrowns = maxOf(stepCrownsState.crowns, userStats.trophies)
+                            val statsCrownsState = remember(stepCrownsState, statsUnifiedCrowns) {
+                                if (statsUnifiedCrowns != stepCrownsState.crowns) {
+                                    stepCrownsState.copy(
+                                        crowns = statsUnifiedCrowns,
+                                        allTimeCrowns = maxOf(stepCrownsState.allTimeCrowns, statsUnifiedCrowns),
+                                        legendaryLocked = stepCrownsState.legendaryLocked ||
+                                            statsUnifiedCrowns >= com.stepan.stepball.model.StepCrownDivision.LEGENDARY.minCrowns
+                                    )
+                                } else {
+                                    stepCrownsState
+                                }
+                            }
+                            val statsGlobalRank = remember(stepHubLeaderboard, statsCrownsState) {
+                                val others = stepHubLeaderboard.filterNot { it.isCurrentUser }
+                                val higherCount = others.count { it.crowns > statsCrownsState.crowns }
+                                if (stepHubLeaderboard.isNotEmpty() || statsCrownsState.crowns > 0) higherCount + 1 else null
+                            }
+                            StepHubStatsScreen(
+                                playerName = resolvedPlayerName(),
+                                stepHubModeStats = userStats.stepHubModeStats,
+                                crownsState = statsCrownsState,
+                                trophyState = stepHubTrophyState,
+                                cupTrophies = roadToFinalState.unlockedCupTrophies,
+                                stepCardState = stepCardState,
+                                globalRank = statsGlobalRank,
+                                onBackClick = { isViewingStepHubStats = false }
                             )
                         }
                         AppDestination.EditProfile -> {
@@ -1295,11 +2147,17 @@ class MainActivity : ComponentActivity() {
                         }
                         is AppDestination.FriendProfile -> {
                             val targetFriend = destination.friend
+                            val friendGlobalRank = remember(stepHubLeaderboard, targetFriend.id) {
+                                val sorted = stepHubLeaderboard.sortedByDescending { it.crowns }
+                                val idx = sorted.indexOfFirst { it.uid == targetFriend.id }
+                                if (idx >= 0) idx + 1 else null
+                            }
                             FriendProfileScreen(
                                 friend = targetFriend,
                                 friendsRepository = friendsRepository,
                                 h2hRecord = h2hRecords[targetFriend.id],
                                 stepCardCatalog = stepCardCatalog,
+                                friendStepHubRank = friendGlobalRank,
                                 onBackClick = { viewingFriendProfile = null },
                                 onChallengeFriend = { challenged ->
                                     viewingFriendProfile = null
@@ -1445,14 +2303,31 @@ class MainActivity : ComponentActivity() {
                             when (tab) {
                             0 -> HomeScreen(
                                 userStats = userStats,
+                                isAdmin = stepDorAccountSession.isAdmin,
+                                adminOpenReportsCount = adminWorkbench.openReportsCount,
+                                liveConfig = publicAppControl.liveConfig,
+                                onOpenAdminCenter = { isViewingAdminCenter = true },
                                 listState = homeListState,
-                                onOnlineClick = { navigateToTab(1) },
-                                onStepHubClick = { openStepHubWithAnimation() },
+                                onOnlineClick = {
+                                    if (!isFeatureLockedForUser(tabKey = "online", title = "Online Arena Locked", onAdminBypass = { navigateToTab(1) })) {
+                                        navigateToTab(1)
+                                    }
+                                },
+                                onStepHubClick = {
+                                    if (!isFeatureLockedForUser(tabKey = "stephub", title = "StepHub Locked", onAdminBypass = { openStepHubWithAnimation() })) {
+                                        openStepHubWithAnimation()
+                                    }
+                                },
                                 onFriendsClick = { navigateToTab(3) },
                                 onAccountClick = { navigateToTab(4) },
                                 onModeClick = { selectedMode ->
-                                    quizSessionId += 1
-                                    activeMode = selectedMode
+                                    val launchOffline = {
+                                        quizSessionId += 1
+                                        activeMode = selectedMode
+                                    }
+                                    if (!isFeatureLockedForUser(modeId = selectedMode.id, title = "${selectedMode.title} Locked", onAdminBypass = launchOffline)) {
+                                        launchOffline()
+                                    }
                                 }
                             )
                             1 -> OnlinePlayScreen(
@@ -1464,12 +2339,25 @@ class MainActivity : ComponentActivity() {
                                 modes = onlineGameModes,
                                 onBackClick = { navigateToTab(0) },
                                 onHomeClick = { navigateToTab(0) },
-                                onStepHubClick = { openStepHubWithAnimation() },
+                                onStepHubClick = {
+                                    if (!isFeatureLockedForUser(tabKey = "stephub", title = "StepHub Locked", onAdminBypass = { openStepHubWithAnimation() })) {
+                                        openStepHubWithAnimation()
+                                    }
+                                },
                                 onFriendsClick = { navigateToTab(3) },
                                 onAccountClick = { navigateToTab(4) },
                                 onQuickMatch = { mode ->
                                     val uid = currentUid
                                         ?: return@OnlinePlayScreen Result.failure(IllegalStateException("Sign in first."))
+                                    val cfg = publicAppControl.liveConfig
+                                    if (cfg.isTabLocked("online")) {
+                                        lockedFeaturePopup = Triple("Online Arena Locked", cfg.lockReasonForTab("online"), null)
+                                        return@OnlinePlayScreen Result.failure(IllegalStateException(cfg.lockReasonForTab("online")))
+                                    }
+                                    if (cfg.isModeLocked(mode.id)) {
+                                        lockedFeaturePopup = Triple("${mode.title} Locked", cfg.lockReasonForMode(mode.id), null)
+                                        return@OnlinePlayScreen Result.failure(IllegalStateException(cfg.lockReasonForMode(mode.id)))
+                                    }
                                     when {
                                         mode.id == FindImposterRepository.MODE_ID -> {
                                             findImposterRepository.findOrCreateQuickMatch(
@@ -1511,6 +2399,11 @@ class MainActivity : ComponentActivity() {
                                 onCreatePrivateRoom = {
                                     val uid = currentUid
                                         ?: return@OnlinePlayScreen Result.failure(IllegalStateException("Sign in first."))
+                                    val cfg = publicAppControl.liveConfig
+                                    if (cfg.isTabLocked("online")) {
+                                        lockedFeaturePopup = Triple("Online Arena Locked", cfg.lockReasonForTab("online"), null)
+                                        return@OnlinePlayScreen Result.failure(IllegalStateException(cfg.lockReasonForTab("online")))
+                                    }
                                     privateRoomRepository.createGenericPrivateRoom(
                                         hostUid = uid,
                                         hostName = resolvedPlayerName(),
@@ -1520,9 +2413,19 @@ class MainActivity : ComponentActivity() {
                                 onJoinRoomByCode = { code ->
                                     val uid = currentUid
                                         ?: return@OnlinePlayScreen Result.failure(IllegalStateException("Sign in first."))
+                                    val cfg = publicAppControl.liveConfig
+                                    if (cfg.isTabLocked("online")) {
+                                        lockedFeaturePopup = Triple("Online Arena Locked", cfg.lockReasonForTab("online"), null)
+                                        return@OnlinePlayScreen Result.failure(IllegalStateException(cfg.lockReasonForTab("online")))
+                                    }
                                     val header = privateRoomRepository
                                         .lookupRoomHeader(code)
                                         .getOrElse { return@OnlinePlayScreen Result.failure(it) }
+                                    if (header.modeId.isNotBlank() && cfg.isModeLocked(header.modeId)) {
+                                        val lockedTitle = onlineGameModes.find { it.id == header.modeId }?.title ?: "Game"
+                                        lockedFeaturePopup = Triple("$lockedTitle Locked", cfg.lockReasonForMode(header.modeId), null)
+                                        return@OnlinePlayScreen Result.failure(IllegalStateException(cfg.lockReasonForMode(header.modeId)))
+                                    }
                                     when {
                                         header.status == PrivateRoomRepository.STATUS_SELECTING_GAME -> {
                                             privateRoomRepository.joinLobbyRoom(
@@ -1713,34 +2616,42 @@ class MainActivity : ComponentActivity() {
                                     stepCardCatalog = stepCardCatalog,
                                     stepCardCatalogSize = stepCardCatalog.size,
                                     crownsState = syncedStepHubCrowns,
+                                    trophyState = stepHubTrophyState,
                                     stepHubRank = myStepHubRank,
                                     dailyState = stepHubDailyState,
                                     dailyMatchFriendsBoard = myDailyFriendsBoard,
                                     onHomeClick = { navigateToTab(0) },
-                                    onOnlineClick = { navigateToTab(1) },
+                                    onOnlineClick = {
+                                        if (!isFeatureLockedForUser(tabKey = "online", title = "Online Arena Locked", onAdminBypass = { navigateToTab(1) })) {
+                                            navigateToTab(1)
+                                        }
+                                    },
                                     onFriendsClick = { navigateToTab(3) },
                                     onAccountClick = { navigateToTab(4) },
                                     onOpenStepHubLeaderboard = { isViewingStepHubLeaderboard = true },
                                     onOpenRoadToFinal = {
-                                        if (!showRoadToFinalEntrance) {
-                                            showRoadToFinalEntrance = true
-                                        }
+                                        val launch = { if (!showRoadToFinalEntrance) showRoadToFinalEntrance = true }
+                                        if (!isFeatureLockedForUser(modeId = "road_to_final", title = "Road to the Final Locked", onAdminBypass = launch)) launch()
                                     },
                                     onOpenClubBuilder = {
-                                        if (!showClubBuilderEntrance) {
-                                            showClubBuilderEntrance = true
-                                        }
+                                        val launch = { if (!showClubBuilderEntrance) showClubBuilderEntrance = true }
+                                        if (!isFeatureLockedForUser(modeId = "club_builder", title = "Build Your Club Locked", onAdminBypass = launch)) launch()
                                     },
-                                    onOpenStepPacks = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_packs" },
-                                    onOpenStepClash = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_clash" },
-                                    onOpenStepDraft = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_draft" },
-                                    onOpenStepHigherLower = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_higher_lower" },
-                                    onOpenStepMystery = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_mystery" },
-                                    onOpenStepShootout = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_shootout" },
-                                    onOpenStepRadar = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_radar" },
-                                    onOpenDailyMatch = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_daily_match" },
+                                    onOpenStepPacks = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_packs" }; if (!isFeatureLockedForUser("step_packs", title = "StepPacks Locked", onAdminBypass = l)) l() },
+                                    onOpenStepClash = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_clash" }; if (!isFeatureLockedForUser("step_clash", title = "StepCard Clash Locked", onAdminBypass = l)) l() },
+                                    onOpenStepDraft = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_draft" }; if (!isFeatureLockedForUser("step_draft", title = "StepDraft XI Locked", onAdminBypass = l)) l() },
+                                    onOpenStepHigherLower = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_higher_lower" }; if (!isFeatureLockedForUser("step_higher_lower", title = "Higher or Lower Locked", onAdminBypass = l)) l() },
+                                    onOpenStepMystery = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_mystery" }; if (!isFeatureLockedForUser("step_mystery", title = "Mystery StepCard Locked", onAdminBypass = l)) l() },
+                                    onOpenStepShootout = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_shootout" }; if (!isFeatureLockedForUser("step_shootout", title = "StepShootout Locked", onAdminBypass = l)) l() },
+                                    onOpenStepVar = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_var" }; if (!isFeatureLockedForUser("step_var", title = "VAR Referee Locked", onAdminBypass = l)) l() },
+                                    onOpenStepManager = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_manager" }; if (!isFeatureLockedForUser("step_manager", title = "Touchline Manager Locked", onAdminBypass = l)) l() },
+                                    onOpenStepRadar = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_radar" }; if (!isFeatureLockedForUser("step_radar", title = "StepRadar Locked", onAdminBypass = l)) l() },
+                                    onOpenStepTreble = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_treble" }; if (!isFeatureLockedForUser("step_treble", title = "Treble Challenge Locked", onAdminBypass = l)) l() },
+                                    onOpenStepGauntlet = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_gauntlet" }; if (!isFeatureLockedForUser("step_gauntlet", title = "Step d'Or Gauntlet Locked", onAdminBypass = l)) l() },
+                                    onOpenStepAuction = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_auction" }; if (!isFeatureLockedForUser("step_auction", title = "Career Auction Locked", onAdminBypass = l)) l() },
+                                    onOpenDailyMatch = { val l = { if (pendingStepCardEntranceMode == null) pendingStepCardEntranceMode = "step_daily_match" }; if (!isFeatureLockedForUser("step_daily_match", title = "Match of the Day Locked", onAdminBypass = l)) l() },
                                     onClaimDailyObjective = { obj ->
-                                        if (stepHubDailyRepository.markObjectiveClaimed(obj.spec.type.id)) {
+                                        if (stepHubDailyRepository.markObjectiveClaimed(obj.spec.id)) {
                                             confettiTrigger += 1
                                             when (val reward = obj.spec.reward) {
                                                 is DailyObjectiveReward.Coins -> {
@@ -1769,6 +2680,11 @@ class MainActivity : ComponentActivity() {
                                     onClaimDailyBonusPack = {
                                         if (stepHubDailyRepository.markDailyBonusPackClaimed()) {
                                             confettiTrigger += 1
+                                            awardStepHubCrowns(
+                                                baseReward = 35,
+                                                wrongAnswers = 0,
+                                                wonMatch = true
+                                            )
                                             pendingStepHubPackReveal = stepCardRepository.applyPackOpen(StepPackTier.ELITE)
                                         }
                                     },
@@ -1800,6 +2716,14 @@ class MainActivity : ComponentActivity() {
                                                             clubBuilderRepository.unlockAndEquipEmblem(target.emblem)
                                                             stepHubDailyRepository.markVaultSlotPurchased(offer.slotIndex)
                                                         }
+                                                        is VaultCosmeticTarget.Shape -> {
+                                                            clubBuilderRepository.unlockAndEquipShape(target.shape)
+                                                            stepHubDailyRepository.markVaultSlotPurchased(offer.slotIndex)
+                                                        }
+                                                        is VaultCosmeticTarget.Pattern -> {
+                                                            clubBuilderRepository.unlockAndEquipPattern(target.pattern)
+                                                            stepHubDailyRepository.markVaultSlotPurchased(offer.slotIndex)
+                                                        }
                                                         is VaultCosmeticTarget.TikiTakaMark -> {
                                                             stepHubDailyRepository.markVaultSlotPurchased(
                                                                 slotIndex = offer.slotIndex,
@@ -1818,7 +2742,39 @@ class MainActivity : ComponentActivity() {
                                                     pendingStepHubPackReveal = stepCardRepository.applyPackOpen(tier)
                                                     Result.success("Opened Vault ${tier.title}!")
                                                 }
+                                                VaultOfferKind.MYSTERY_CRATE -> {
+                                                    stepHubDailyRepository.markVaultSlotPurchased(offer.slotIndex)
+                                                    confettiTrigger += 1
+                                                    val roll = kotlin.random.Random.nextInt(100)
+                                                    when {
+                                                        roll < 45 -> {
+                                                            stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.OPEN_PACK, 1)
+                                                            pendingStepHubPackReveal = stepCardRepository.applyPackOpen(StepPackTier.ELITE)
+                                                            Result.success("Mystery Crate: Unlocked an All-Star StepPack!")
+                                                        }
+                                                        roll < 75 -> {
+                                                            stepHubDailyRepository.recordObjectiveProgress(DailyObjectiveType.OPEN_PACK, 1)
+                                                            pendingStepHubPackReveal = stepCardRepository.applyPackOpen(StepPackTier.LEGEND)
+                                                            Result.success("Mystery Crate JACKPOT: Unlocked a Legend StepPack!")
+                                                        }
+                                                        else -> {
+                                                            statsRepository.awardCoins(180, uid = currentUid)
+                                                            Result.success("Mystery Crate JACKPOT: +180 StepCoins!")
+                                                        }
+                                                    }
+                                                }
                                             }
+                                        }
+                                    },
+                                    onRefreshVault = {
+                                        val spent = statsRepository.spendCoins(35, uid = currentUid)
+                                        if (!spent) {
+                                            Result.failure(IllegalStateException("Need 35 StepCoins to reroll the Vault!"))
+                                        } else if (!stepHubDailyRepository.applyVaultRefresh()) {
+                                            statsRepository.awardCoins(35, uid = currentUid)
+                                            Result.failure(IllegalStateException("Daily Vault reroll already used today."))
+                                        } else {
+                                            Result.success("Vault refreshed with 6 brand-new deals!")
                                         }
                                     }
                                 )
@@ -1833,8 +2789,16 @@ class MainActivity : ComponentActivity() {
                                 userEmail = currentUser?.email,
                                 isSignedIn = currentUid != null,
                                 onHomeClick = { navigateToTab(0) },
-                                onOnlineClick = { navigateToTab(1) },
-                                onStepHubClick = { openStepHubWithAnimation() },
+                                onOnlineClick = {
+                                    if (!isFeatureLockedForUser(tabKey = "online", title = "Online Arena Locked", onAdminBypass = { navigateToTab(1) })) {
+                                        navigateToTab(1)
+                                    }
+                                },
+                                onStepHubClick = {
+                                    if (!isFeatureLockedForUser(tabKey = "stephub", title = "StepHub Locked", onAdminBypass = { openStepHubWithAnimation() })) {
+                                        openStepHubWithAnimation()
+                                    }
+                                },
                                 onAccountClick = { navigateToTab(4) },
                                 onViewFriendProfile = { friend ->
                                     viewingFriendProfile = friend
@@ -1903,40 +2867,78 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             )
-                            4 -> ProfileScreen(
-                                userStats = userStats,
-                                clubState = clubState,
-                                stepCardState = stepCardState,
-                                stepCardCatalog = stepCardCatalog,
-                                listState = profileListState,
-                                unlockedCupTrophies = roadToFinalState.unlockedCupTrophies,
-                                streakReminderSettings = streakReminderSettings,
-                                onToggleStreakReminder = { enabled ->
-                                    if (enabled &&
-                                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                        !hasNotificationPermission
-                                    ) {
-                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            4 -> {
+                                val profileUnifiedCrowns = maxOf(stepCrownsState.crowns, userStats.trophies)
+                                val profileCrownsState = remember(stepCrownsState, profileUnifiedCrowns) {
+                                    if (profileUnifiedCrowns != stepCrownsState.crowns) {
+                                        stepCrownsState.copy(
+                                            crowns = profileUnifiedCrowns,
+                                            allTimeCrowns = maxOf(stepCrownsState.allTimeCrowns, profileUnifiedCrowns),
+                                            legendaryLocked = stepCrownsState.legendaryLocked ||
+                                                profileUnifiedCrowns >= com.stepan.stepball.model.StepCrownDivision.LEGENDARY.minCrowns
+                                        )
+                                    } else {
+                                        stepCrownsState
                                     }
-                                    streakReminderManager.setEnabled(enabled)
-                                },
-                                onStreakReminderTimeChange = { hour, minute ->
-                                    streakReminderManager.setReminderTime(hour, minute)
-                                },
-                                onHomeClick = { navigateToTab(0) },
-                                onOnlineClick = { navigateToTab(1) },
-                                onStepHubClick = { openStepHubWithAnimation() },
-                                onFriendsClick = { navigateToTab(3) },
-                                onEditProfileClick = { isEditingProfile = true },
-                                onModeBreakdownClick = { isViewingModeBreakdown = true },
-                                onClubCardClick = {
-                                    if (!showClubBuilderEntrance) {
-                                        showClubBuilderEntrance = true
+                                }
+                                val profileStepHubRank = remember(stepHubLeaderboard, profileCrownsState) {
+                                    val others = stepHubLeaderboard.filterNot { it.isCurrentUser }
+                                    val higherCount = others.count { it.crowns > profileCrownsState.crowns }
+                                    if (stepHubLeaderboard.isNotEmpty() || profileCrownsState.crowns > 0) {
+                                        higherCount + 1
+                                    } else {
+                                        null
                                     }
-                                },
-                                onSetCaptainCard = { cardId -> stepCardRepository.setCaptainCard(cardId) },
-                                onTogglePinnedCard = { cardId -> stepCardRepository.togglePinnedCard(cardId) }
-                            )
+                                }
+                                ProfileScreen(
+                                    userStats = userStats,
+                                    clubState = clubState,
+                                    stepCardState = stepCardState,
+                                    stepCardCatalog = stepCardCatalog,
+                                    listState = profileListState,
+                                    unlockedCupTrophies = roadToFinalState.unlockedCupTrophies,
+                                    stepHubTrophyState = stepHubTrophyState,
+                                    crownsState = profileCrownsState,
+                                    stepHubRank = profileStepHubRank,
+                                    onTogglePinTrophy = { id -> stepHubTrophyRepository.togglePinnedTrophy(id) },
+                                    onOpenStepHubLeaderboard = { isViewingStepHubLeaderboard = true },
+                                    streakReminderSettings = streakReminderSettings,
+                                    onToggleStreakReminder = { enabled ->
+                                        if (enabled &&
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            !hasNotificationPermission
+                                        ) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                        streakReminderManager.setEnabled(enabled)
+                                    },
+                                    onStreakReminderTimeChange = { hour, minute ->
+                                        streakReminderManager.setReminderTime(hour, minute)
+                                    },
+                                    onHomeClick = { navigateToTab(0) },
+                                    onOnlineClick = {
+                                        if (!isFeatureLockedForUser(tabKey = "online", title = "Online Arena Locked", onAdminBypass = { navigateToTab(1) })) {
+                                            navigateToTab(1)
+                                        }
+                                    },
+                                    onStepHubClick = {
+                                        if (!isFeatureLockedForUser(tabKey = "stephub", title = "StepHub Locked", onAdminBypass = { openStepHubWithAnimation() })) {
+                                            openStepHubWithAnimation()
+                                        }
+                                    },
+                                    onFriendsClick = { navigateToTab(3) },
+                                    onEditProfileClick = { isEditingProfile = true },
+                                    onModeBreakdownClick = { isViewingModeBreakdown = true },
+                                    onStepHubStatsClick = { isViewingStepHubStats = true },
+                                    onClubCardClick = {
+                                        if (!showClubBuilderEntrance) {
+                                            showClubBuilderEntrance = true
+                                        }
+                                    },
+                                    onSetCaptainCard = { cardId -> stepCardRepository.setCaptainCard(cardId) },
+                                    onTogglePinnedCard = { cardId -> stepCardRepository.togglePinnedCard(cardId) }
+                                )
+                            }
                             }
                             }
                         }
@@ -1944,6 +2946,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                     CelebrationConfettiOverlay(triggerKey = confettiTrigger)
+
+                    StepCrownsRewardBanner(
+                        event = activeStepCrownsBanner,
+                        onDismiss = { activeStepCrownsBanner = null },
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                    )
 
                     if (showStepHubEntrance) {
                         StepHubEntranceOverlay(
@@ -1981,6 +2989,106 @@ class MainActivity : ComponentActivity() {
                             result = revealResult,
                             onHighRarityRevealed = { confettiTrigger += 1 },
                             onDismiss = { pendingStepHubPackReveal = null }
+                        )
+                    }
+
+                    activeTrophyCeremony?.let { award ->
+                        TrophyCeremonyOverlay(
+                            award = award,
+                            onDismiss = { activeTrophyCeremony = null }
+                        )
+                    }
+
+                    activeStepDorGalaWinner?.let { selectedWinner ->
+                        val liveWinner = stepDorGalaSnapshot.previousWinners
+                            .firstOrNull { it.year == selectedWinner.year }
+                            ?: selectedWinner
+                        val liveCongrats = stepDorGalaSnapshot.congratulationsByYear[liveWinner.year].orEmpty()
+                        StepDorGalaPopup(
+                            winner = liveWinner,
+                            congratulations = liveCongrats,
+                            currentUid = currentUid,
+                            isJan1LiveGala = activeStepDorGalaIsLiveJan1,
+                            onSendCongratulation = { emoji, message ->
+                                stepDorGalaRepository.sendCongratulation(
+                                    fromUid = currentUid,
+                                    fromName = resolvedPlayerName(),
+                                    fromInitials = resolvedPlayerInitials(),
+                                    fromPhotoData = userStats.profile.profilePhotoPath,
+                                    winnerUid = liveWinner.uid,
+                                    year = liveWinner.year,
+                                    emoji = emoji,
+                                    message = message
+                                ) { ok ->
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        if (ok) "Applause sent to ${liveWinner.displayName}! 👏" else "Sign in to send applause",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            onDismiss = {
+                                activeStepDorGalaWinner = null
+                                activeStepDorGalaIsLiveJan1 = false
+                            }
+                        )
+                    }
+
+                    activeAdminPopup?.let { popup ->
+                        AdminAnnouncementPopup(
+                            popup = popup,
+                            isAdminPreview = false,
+                            onActionClick = {
+                                adminControlRepository.markPopupDismissed(currentUid, popup.id)
+                                if (popup.bonusCoins > 0) {
+                                    scope.launch {
+                                        statsRepository.awardCoins(popup.bonusCoins, uid = currentUid)
+                                    }
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "Claimed +${popup.bonusCoins} StepCoins!",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                activeAdminPopup = null
+                            },
+                            onDismiss = {
+                                adminControlRepository.markPopupDismissed(currentUid, popup.id)
+                                activeAdminPopup = null
+                            }
+                        )
+                    }
+
+                    lockedFeaturePopup?.let { (lockTitle, lockBody, bypassAction) ->
+                        GameLockedPopup(
+                            title = lockTitle,
+                            message = lockBody,
+                            isAdmin = stepDorAccountSession.isAdmin,
+                            onAdminBypass = bypassAction?.let { action ->
+                                {
+                                    lockedFeaturePopup = null
+                                    action()
+                                }
+                            },
+                            onDismiss = { lockedFeaturePopup = null }
+                        )
+                    }
+
+                    // Account Ban / Suspension Shield (Admin always bypasses)
+                    if (stepDorAccountSession.isBanned && !stepDorAccountSession.isAdmin) {
+                        AccountSuspendedOverlay(
+                            reason = stepDorAccountSession.banReason,
+                            onSignOutClick = {
+                                authRepository.signOut()
+                                continuedAsGuest = false
+                            }
+                        )
+                    }
+
+                    // Maintenance Mode lock shield for non-admins only (Admin always bypasses)
+                    if (publicAppControl.liveConfig.maintenanceMode && !stepDorAccountSession.isAdmin) {
+                        MaintenanceModeOverlay(
+                            message = publicAppControl.liveConfig.maintenanceMessage
                         )
                     }
 
@@ -2028,6 +3136,78 @@ class MainActivity : ComponentActivity() {
                             dismissButton = {
                                 TextButton(
                                     onClick = { showRoomExitDialog = false }
+                                ) {
+                                    Text(
+                                        text = "Stay",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = OnSurfaceVariant
+                                    )
+                                }
+                            }
+                        )
+                    }
+
+                    if (showStepHubExitDialog && (activeStepCardMode != null || isInRoadToFinal)) {
+                        val exitTitle = when {
+                            isInRoadToFinal -> "Leave Road to the Final?"
+                            activeStepCardMode == "step_shootout" -> "Leave StepShootout?"
+                            activeStepCardMode == "step_var" -> "Leave VAR Referee?"
+                            activeStepCardMode == "step_manager" -> "Leave Touchline Manager?"
+                            activeStepCardMode == "step_radar" -> "Leave StepRadar?"
+                            activeStepCardMode == "step_treble" -> "Leave The Treble Challenge?"
+                            activeStepCardMode == "step_gauntlet" -> "Leave Step d'Or Gauntlet?"
+                            activeStepCardMode == "step_auction" -> "Leave Career Auction?"
+                            activeStepCardMode == "step_clash" -> "Leave StepCard Clash?"
+                            activeStepCardMode == "step_draft" -> "Leave StepDraft XI?"
+                            activeStepCardMode == "step_higher_lower" -> "Leave Higher or Lower?"
+                            activeStepCardMode == "step_mystery" -> "Leave Mystery StepCard?"
+                            activeStepCardMode == "step_daily_match" -> "Leave Match of the Day?"
+                            else -> "Leave StepHub game?"
+                        }
+                        AlertDialog(
+                            onDismissRequest = { showStepHubExitDialog = false },
+                            containerColor = SurfaceContainerLowest,
+                            shape = RoundedCornerShape(24.dp),
+                            title = {
+                                Text(
+                                    text = exitTitle,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OnSurface
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "Are you sure you want to exit? Your current match progress will be lost.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = OnSurfaceVariant
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        showStepHubExitDialog = false
+                                        if (isInRoadToFinal) {
+                                            isInRoadToFinal = false
+                                        } else {
+                                            activeStepCardMode = null
+                                        }
+                                    },
+                                    shape = FullRoundedShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Primary,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Exit",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = { showStepHubExitDialog = false }
                                 ) {
                                     Text(
                                         text = "Stay",

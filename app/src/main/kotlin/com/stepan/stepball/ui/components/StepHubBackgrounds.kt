@@ -708,3 +708,173 @@ fun StepRadarSonarBackground(
         )
     }
 }
+
+/**
+ * 9. The Treble Challenge — Royal Emerald & Championship Gold stadium paper canvas.
+ */
+@Composable
+fun TrebleStadiumBackground(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color(0xFFF1FAF5), Color(0xFFF9FAF7), Color(0xFFFFF7E8))
+            )
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFF047857).copy(alpha = 0.11f), Color.Transparent),
+                center = Offset(w * 0.15f, h * 0.06f),
+                radius = w * 0.75f
+            ),
+            radius = w * 0.75f,
+            center = Offset(w * 0.15f, h * 0.06f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFFD99B1E).copy(alpha = 0.10f), Color.Transparent),
+                center = Offset(w * 0.88f, h * 0.90f),
+                radius = w * 0.72f
+            ),
+            radius = w * 0.72f,
+            center = Offset(w * 0.88f, h * 0.90f)
+        )
+    }
+}
+
+/**
+ * 10. Ballon d'Or Gauntlet — Imperial Champagne-Ivory & Crimson Gala backdrop.
+ */
+@Composable
+fun BallonGauntletBackground(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color(0xFFFFF6EB), Color(0xFFFFFBF4), Color(0xFFFDF0F2))
+            )
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFFC68A1E).copy(alpha = 0.13f), Color.Transparent),
+                center = Offset(w * 0.5f, h * 0.05f),
+                radius = w * 0.80f
+            ),
+            radius = w * 0.80f,
+            center = Offset(w * 0.5f, h * 0.05f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFF881337).copy(alpha = 0.08f), Color.Transparent),
+                center = Offset(w * 0.85f, h * 0.92f),
+                radius = w * 0.70f
+            ),
+            radius = w * 0.70f,
+            center = Offset(w * 0.85f, h * 0.92f)
+        )
+    }
+}
+
+/**
+ * 11. Career Auction — Executive Velvet Plum & Warm Alabaster Transfer Room backdrop.
+ */
+@Composable
+fun CareerAuctionBackground(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color(0xFFFAF2F5), Color(0xFFFAF7F4), Color(0xFFFDF4E6))
+            )
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFF701A3C).copy(alpha = 0.10f), Color.Transparent),
+                center = Offset(w * 0.85f, h * 0.08f),
+                radius = w * 0.76f
+            ),
+            radius = w * 0.76f,
+            center = Offset(w * 0.85f, h * 0.08f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFFB57614).copy(alpha = 0.09f), Color.Transparent),
+                center = Offset(w * 0.14f, h * 0.90f),
+                radius = w * 0.70f
+            ),
+            radius = w * 0.70f,
+            center = Offset(w * 0.14f, h * 0.90f)
+        )
+    }
+}
+
+/**
+ * 12. VAR Referee: Call It Live! — Crisp Broadcast Studio Slate & Electric Blue-Gold wash.
+ */
+@Composable
+fun VarRefereeBackground(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color(0xFFEEF4FA), Color(0xFFF6F8FB), Color(0xFFF9F6F0))
+            )
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFF1D4ED8).copy(alpha = 0.10f), Color.Transparent),
+                center = Offset(w * 0.86f, h * 0.06f),
+                radius = w * 0.74f
+            ),
+            radius = w * 0.74f,
+            center = Offset(w * 0.86f, h * 0.06f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFFD97706).copy(alpha = 0.08f), Color.Transparent),
+                center = Offset(w * 0.12f, h * 0.92f),
+                radius = w * 0.68f
+            ),
+            radius = w * 0.68f,
+            center = Offset(w * 0.12f, h * 0.92f)
+        )
+    }
+}
+
+/**
+ * 13. Touchline Manager — Fresh Stadium Turf Mist & Tactical Amber-Slate backdrop.
+ */
+@Composable
+fun TouchlineManagerBackground(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color(0xFFEDF7F2), Color(0xFFF6F9F7), Color(0xFFFAF6EE))
+            )
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFF065F46).copy(alpha = 0.11f), Color.Transparent),
+                center = Offset(w * 0.16f, h * 0.07f),
+                radius = w * 0.74f
+            ),
+            radius = w * 0.74f,
+            center = Offset(w * 0.16f, h * 0.07f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFFB45309).copy(alpha = 0.09f), Color.Transparent),
+                center = Offset(w * 0.88f, h * 0.92f),
+                radius = w * 0.70f
+            ),
+            radius = w * 0.70f,
+            center = Offset(w * 0.88f, h * 0.92f)
+        )
+    }
+}

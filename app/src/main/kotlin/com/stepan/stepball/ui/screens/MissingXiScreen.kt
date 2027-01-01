@@ -328,11 +328,11 @@ fun MissingXiScreen(
                     )
                 }
 
-                // Half-Pitch Box with 11 Jerseys
+                // Half-Pitch Box with 11 Jerseys (auto-sizes height so 5-row striker formations never clip!)
+                val isFiveRow = currentQuestion.rows.size >= 5
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(288.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(Tertiary10)
                 ) {
@@ -340,22 +340,22 @@ fun MissingXiScreen(
                         painter = painterResource(id = R.drawable.pitch),
                         contentDescription = "Football pitch tactical view",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.matchParentSize()
                     )
 
                     // Subtle scrim for crisp jersey name legibility
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(Tertiary10.copy(alpha = 0.22f))
+                            .matchParentSize()
+                            .background(Tertiary10.copy(alpha = 0.24f))
                     )
 
                     // Formation rows (GK at top -> Forwards at bottom)
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isFiveRow) 9.dp else 14.dp)
                     ) {
                         currentQuestion.rows.forEachIndexed { rowIndex, rowPlayers ->
                             Row(
@@ -372,7 +372,8 @@ fun MissingXiScreen(
                                             currentQuestion.outfieldKit
                                         },
                                         revealAnswer = revealAnswer,
-                                        compact = currentQuestion.rows.size >= 5
+                                        compact = isFiveRow,
+                                        rowPlayerCount = rowPlayers.size
                                     )
                                 }
                             }
@@ -557,13 +558,19 @@ private fun PitchPlayerSlot(
     player: LineupPlayer,
     kit: JerseyStyle,
     revealAnswer: Boolean,
-    compact: Boolean
+    compact: Boolean,
+    rowPlayerCount: Int = 4
 ) {
     val isHiddenMissing = player.isMissing && !revealAnswer
     val isRevealedMissing = player.isMissing && revealAnswer
 
     val jerseyWidth = if (compact) 30.dp else 34.dp
     val jerseyHeight = if (compact) 26.dp else 30.dp
+    val maxLabelWidth = when {
+        rowPlayerCount <= 2 -> 118.dp
+        rowPlayerCount == 3 -> 92.dp
+        else -> 76.dp
+    }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -580,7 +587,7 @@ private fun PitchPlayerSlot(
         val pillBg = when {
             isHiddenMissing -> SecondaryContainer
             isRevealedMissing -> Tertiary
-            else -> OnSurface.copy(alpha = 0.82f)
+            else -> OnSurface.copy(alpha = 0.84f)
         }
         val pillTextColor = when {
             isHiddenMissing -> Secondary10
@@ -590,10 +597,10 @@ private fun PitchPlayerSlot(
 
         Box(
             modifier = Modifier
-                .widthIn(max = 76.dp)
+                .widthIn(max = maxLabelWidth)
                 .clip(RoundedCornerShape(6.dp))
                 .background(pillBg)
-                .padding(horizontal = 5.dp, vertical = 1.dp),
+                .padding(horizontal = 5.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(

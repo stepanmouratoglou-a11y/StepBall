@@ -9,10 +9,13 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
+import com.stepan.stepball.R
 import com.stepan.stepball.model.BannerTheme
 import com.stepan.stepball.model.FriendEntry
 import com.stepan.stepball.model.FriendFullProfile
 import com.stepan.stepball.model.FriendRequest
+import com.stepan.stepball.model.ModeStat
+import com.stepan.stepball.model.StepCardCollectionState
 import com.stepan.stepball.model.UserStats
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -368,6 +371,9 @@ class FriendsRepository(
         }
         val rawOnline = getBoolean(PresenceRepository.FIELD_IS_ONLINE) ?: false
         val lastActiveAt = getLong(PresenceRepository.FIELD_LAST_ACTIVE_AT) ?: 0L
+        @Suppress("UNCHECKED_CAST")
+        val rawLatestTrophy = get(StepHubTrophyRepository.FIELD_LATEST_TROPHY_AWARD) as? Map<String, Any>
+        val latestTrophy = StepHubTrophyRepository.parseLatestAward(rawLatestTrophy)
         return FriendEntry(
             id = uid,
             displayName = name,
@@ -378,7 +384,8 @@ class FriendsRepository(
             accentIndex = accentIndex,
             profilePhotoData = photoData,
             isOnline = PresenceRepository.isCurrentlyOnline(rawOnline, lastActiveAt),
-            lastActiveAt = lastActiveAt
+            lastActiveAt = lastActiveAt,
+            latestTrophyAward = latestTrophy
         )
     }
 
@@ -432,6 +439,11 @@ class FriendsRepository(
         val pinnedIds = if (topPinned.isNotEmpty()) topPinned else parsedCardsState?.pinnedCardIds.orEmpty()
         val captainId = (get(StepCardRepository.FIELD_CAPTAIN_CARD_ID) as? Number)?.toInt()
             ?: parsedCardsState?.captainCardId
+        val trophyCabinet = StepHubTrophyRepository.fromFirestoreSnapshot(this)
+        val stepCrownsState = StepCrownsRepository.reconcileSeason(
+            StepCrownsRepository.fromFirestoreFields(this)
+        )
+        val stepHubModeStats = parseStepHubModeStatsFromSnapshot(this)
 
         return FriendFullProfile(
             uid = uid,
@@ -458,8 +470,47 @@ class FriendsRepository(
             identityClub = identityClub,
             unlockedCardIds = unlockedIds,
             pinnedCardIds = pinnedIds,
-            captainCardId = captainId
+            captainCardId = captainId,
+            trophyCabinet = trophyCabinet,
+            stepCrownsState = stepCrownsState,
+            stepHubModeStats = stepHubModeStats,
+            stepCardStats = parsedCardsState ?: StepCardCollectionState()
         )
+    }
+
+    private fun parseStepHubModeStatsFromSnapshot(doc: DocumentSnapshot): List<ModeStat> {
+        val defs = listOf(
+            Triple("road_to_final", "Road to the Final", R.drawable.ic_shield),
+            Triple("step_shootout", "StepShootout", R.drawable.ic_scoreboard),
+            Triple("step_var", "VAR Referee", R.drawable.ic_pitch),
+            Triple("step_manager", "Touchline Manager", R.drawable.ic_stadium),
+            Triple("step_radar", "StepRadar", R.drawable.ic_account),
+            Triple("step_treble", "The Treble Challenge", R.drawable.ic_shield),
+            Triple("step_gauntlet", "Step d'Or Gauntlet", R.drawable.ic_mixed),
+            Triple("step_auction", "Career Auction", R.drawable.ic_transfer),
+            Triple("step_clash", "StepCard Clash", R.drawable.ic_tiki_taka),
+            Triple("step_draft", "StepDraft XI", R.drawable.ic_pitch),
+            Triple("step_higher_lower", "Higher or Lower", R.drawable.ic_top_5),
+            Triple("step_mystery", "Mystery StepCard", R.drawable.ic_impostor)
+        )
+        return defs.mapIndexed { idx, (id, title, iconRes) ->
+            val rounds = doc.getLong("mode_${id}_rounds")?.toInt() ?: 0
+            val best = doc.getLong("mode_${id}_best")?.toInt() ?: 0
+            val correct = doc.getLong("mode_${id}_correct")?.toInt() ?: 0
+            val questions = doc.getLong("mode_${id}_questions")?.toInt() ?: 0
+            val modeAcc = if (questions > 0) ((correct.toFloat() / questions) * 100f).toInt() else 0
+            ModeStat(
+                id = id,
+                title = title,
+                bestScore = best,
+                maxScore = 10,
+                roundsPlayed = rounds,
+                accuracyPercent = modeAcc,
+                iconRes = iconRes,
+                isPrimaryAccent = idx % 2 == 0,
+                isStepHub = true
+            )
+        }
     }
 
     private fun xpRequiredForLevel(level: Int): Int = 300 + ((level.coerceAtLeast(1) - 1) * 150)

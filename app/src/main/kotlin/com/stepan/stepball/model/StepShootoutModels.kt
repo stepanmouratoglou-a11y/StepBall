@@ -13,7 +13,7 @@ enum class ShootoutDifficulty(
     val glowColor: Color
 ) {
     EASY(
-        label = "Safe Zone • Easy",
+        label = "Corner Shot • Easy",
         shortBadge = "EASY",
         timeLimitMs = 5_500L,
         goalCoins = 8,
@@ -22,7 +22,7 @@ enum class ShootoutDifficulty(
         glowColor = Color(0xFF10B981)
     ),
     MEDIUM(
-        label = "Side Target • Medium",
+        label = "Mid Target • Medium",
         shortBadge = "MED",
         timeLimitMs = 5_000L,
         goalCoins = 12,
@@ -31,7 +31,7 @@ enum class ShootoutDifficulty(
         glowColor = Color(0xFF0EA5E9)
     ),
     HARD(
-        label = "Top Bins • Hard",
+        label = "Center Keeper • Hard",
         shortBadge = "HARD",
         timeLimitMs = 4_500L,
         goalCoins = 18,
@@ -57,23 +57,23 @@ data class ShootoutGoalZone(
 )
 
 val shootoutGoalZones: List<ShootoutGoalZone> = listOf(
-    // Row 0: Upper Net / Top Bins
-    ShootoutGoalZone(0, "Top-Left Bins", row = 0, col = 0, normX = 0.13f, normY = 0.18f, difficulty = ShootoutDifficulty.HARD, isUpperCorner = true),
+    // Row 0: Top Corners = EASY, Upper Center = MEDIUM
+    ShootoutGoalZone(0, "Top-Left Corner", row = 0, col = 0, normX = 0.13f, normY = 0.18f, difficulty = ShootoutDifficulty.EASY, isUpperCorner = true),
     ShootoutGoalZone(1, "Upper-Left", row = 0, col = 1, normX = 0.37f, normY = 0.20f, difficulty = ShootoutDifficulty.MEDIUM),
     ShootoutGoalZone(2, "Upper-Right", row = 0, col = 2, normX = 0.63f, normY = 0.20f, difficulty = ShootoutDifficulty.MEDIUM),
-    ShootoutGoalZone(3, "Top-Right Bins", row = 0, col = 3, normX = 0.87f, normY = 0.18f, difficulty = ShootoutDifficulty.HARD, isUpperCorner = true),
+    ShootoutGoalZone(3, "Top-Right Corner", row = 0, col = 3, normX = 0.87f, normY = 0.18f, difficulty = ShootoutDifficulty.EASY, isUpperCorner = true),
 
-    // Row 1: Mid Height (Side Netting = Hard, Central = Easy)
-    ShootoutGoalZone(4, "Mid-Left Post", row = 1, col = 0, normX = 0.13f, normY = 0.50f, difficulty = ShootoutDifficulty.HARD),
-    ShootoutGoalZone(5, "Center-Left", row = 1, col = 1, normX = 0.37f, normY = 0.50f, difficulty = ShootoutDifficulty.EASY),
-    ShootoutGoalZone(6, "Center-Right", row = 1, col = 2, normX = 0.63f, normY = 0.50f, difficulty = ShootoutDifficulty.EASY),
-    ShootoutGoalZone(7, "Mid-Right Post", row = 1, col = 3, normX = 0.87f, normY = 0.50f, difficulty = ShootoutDifficulty.HARD),
+    // Row 1: Side Posts = MEDIUM, Central Keeper Zone = HARD
+    ShootoutGoalZone(4, "Mid-Left Post", row = 1, col = 0, normX = 0.13f, normY = 0.50f, difficulty = ShootoutDifficulty.MEDIUM),
+    ShootoutGoalZone(5, "Center-Left", row = 1, col = 1, normX = 0.37f, normY = 0.50f, difficulty = ShootoutDifficulty.HARD),
+    ShootoutGoalZone(6, "Center-Right", row = 1, col = 2, normX = 0.63f, normY = 0.50f, difficulty = ShootoutDifficulty.HARD),
+    ShootoutGoalZone(7, "Mid-Right Post", row = 1, col = 3, normX = 0.87f, normY = 0.50f, difficulty = ShootoutDifficulty.MEDIUM),
 
-    // Row 2: Low Driven (Bottom Corners = Medium, Low Center = Easy)
-    ShootoutGoalZone(8, "Bottom-Left", row = 2, col = 0, normX = 0.14f, normY = 0.82f, difficulty = ShootoutDifficulty.MEDIUM),
-    ShootoutGoalZone(9, "Low-Left", row = 2, col = 1, normX = 0.38f, normY = 0.82f, difficulty = ShootoutDifficulty.EASY),
-    ShootoutGoalZone(10, "Low-Right", row = 2, col = 2, normX = 0.62f, normY = 0.82f, difficulty = ShootoutDifficulty.EASY),
-    ShootoutGoalZone(11, "Bottom-Right", row = 2, col = 3, normX = 0.86f, normY = 0.82f, difficulty = ShootoutDifficulty.MEDIUM)
+    // Row 2: Bottom Corners = EASY, Low Center Keeper Zone = HARD
+    ShootoutGoalZone(8, "Bottom-Left Corner", row = 2, col = 0, normX = 0.14f, normY = 0.82f, difficulty = ShootoutDifficulty.EASY),
+    ShootoutGoalZone(9, "Low-Left Center", row = 2, col = 1, normX = 0.38f, normY = 0.82f, difficulty = ShootoutDifficulty.HARD),
+    ShootoutGoalZone(10, "Low-Right Center", row = 2, col = 2, normX = 0.62f, normY = 0.82f, difficulty = ShootoutDifficulty.HARD),
+    ShootoutGoalZone(11, "Bottom-Right Corner", row = 2, col = 3, normX = 0.86f, normY = 0.82f, difficulty = ShootoutDifficulty.EASY)
 )
 
 data class ShootoutQuestion(

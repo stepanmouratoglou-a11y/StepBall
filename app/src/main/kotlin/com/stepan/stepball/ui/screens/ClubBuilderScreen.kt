@@ -87,9 +87,11 @@ import com.stepan.stepball.model.CrestPattern
 import com.stepan.stepball.model.CrestShape
 import com.stepan.stepball.model.MyClubState
 import com.stepan.stepball.model.StadiumTier
+import com.stepan.stepball.model.StepHubTrophyState
 import com.stepan.stepball.model.UserStats
 import com.stepan.stepball.ui.components.CelebrationConfettiOverlay
 import com.stepan.stepball.ui.components.ClubBuilderVipBackground
+import com.stepan.stepball.ui.components.ProfileTrophyCabinetSection
 import com.stepan.stepball.ui.components.CustomClubCrestCanvas
 import com.stepan.stepball.ui.components.CustomClubJerseyCanvas
 import com.stepan.stepball.ui.components.LiveStadiumVisualCanvas
@@ -132,6 +134,8 @@ fun ClubBuilderScreen(
     userStats: UserStats,
     clubState: MyClubState,
     unlockedCupTrophies: List<CupTrophy>,
+    stepHubTrophyState: StepHubTrophyState = StepHubTrophyState(),
+    onTogglePinTrophy: (String) -> Unit = {},
     onUpgradeStadium: suspend (costCoins: Int) -> Result<StadiumTier>,
     onSelectShape: suspend (CrestShape, Int) -> Boolean,
     onSelectPattern: suspend (CrestPattern, Int) -> Boolean,
@@ -1047,102 +1051,14 @@ fun ClubBuilderScreen(
                 }
 
                 else -> {
-                    // CLUB TROPHY ROOM
+                    // CLUB TROPHY ROOM (unified with Profile Trophy Cabinet — clickable & pinnable!)
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "${clubState.clubName} Trophy Room",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = OnSurface
-                            )
-                            if (unlockedCupTrophies.isEmpty()) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = SurfaceContainerLowest,
-                                    border = BorderStroke(1.dp, OutlineVariant)
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(AppSpacing.GutterXl),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.EmojiEvents,
-                                            contentDescription = null,
-                                            tint = Secondary,
-                                            modifier = Modifier.size(34.dp)
-                                        )
-                                        Text(
-                                            text = "Your Trophy Room is Ready",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = OnSurface
-                                        )
-                                        Text(
-                                            text = "Win Road to the Final or upgrade to the 90,000-Seat Iconic Arena to place permanent silverware here & in your Profile!",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = OnSurfaceVariant,
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
-                                }
-                            } else {
-                                unlockedCupTrophies.forEach { cup ->
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = Color(0xFFFFF8E8),
-                                        border = BorderStroke(1.dp, SecondaryContainer)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(42.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        Brush.linearGradient(
-                                                            listOf(Color(0xFFB57614), Color(0xFFF4CA64))
-                                                        )
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.EmojiEvents,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFF2E1500),
-                                                    modifier = Modifier.size(22.dp)
-                                                )
-                                            }
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = cup.cupName,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = OnSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "Season ${cup.seasonNumber} · ${cup.finalVenue}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = OnSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        ProfileTrophyCabinetSection(
+                            trophyState = stepHubTrophyState,
+                            cupTrophies = unlockedCupTrophies,
+                            canPinTrophies = true,
+                            onTogglePinTrophy = onTogglePinTrophy
+                        )
                     }
                 }
             }

@@ -84,6 +84,104 @@ enum class DailyObjectiveType(
         subtitle = "Complete any Cup knockout stage",
         target = 1,
         targetModeId = "road_to_final"
+    ),
+    SHOOTOUT_MATCH(
+        id = "obj_shootout_match",
+        title = "Play 1 StepShootout",
+        subtitle = "Complete a 12-target shootout vs AI",
+        target = 1,
+        targetModeId = "step_shootout"
+    ),
+    SHOOTOUT_TOP_BINS(
+        id = "obj_shootout_top_bins",
+        title = "Score 2 Top Bins",
+        subtitle = "Answer under 2 seconds in StepShootout",
+        target = 2,
+        targetModeId = "step_shootout"
+    ),
+    RADAR_WIN(
+        id = "obj_radar_win",
+        title = "Lock On 1 StepRadar Target",
+        subtitle = "Deduce a hidden footballer in StepRadar",
+        target = 1,
+        targetModeId = "step_radar"
+    ),
+    VAR_CALLS(
+        id = "obj_var_calls",
+        title = "Make 6 Accurate VAR Calls",
+        subtitle = "Nail live offside & penalty calls",
+        target = 6,
+        targetModeId = "step_var"
+    ),
+    MANAGER_MATCH(
+        id = "obj_manager_match",
+        title = "Coach 1 Touchline Match",
+        subtitle = "Manage a 90' match in Touchline Manager",
+        target = 1,
+        targetModeId = "step_manager"
+    ),
+    TREBLE_MATCH(
+        id = "obj_treble_match",
+        title = "Enter The Treble Challenge",
+        subtitle = "Play a 3-life Treble survival run",
+        target = 1,
+        targetModeId = "step_treble"
+    ),
+    GAUNTLET_CORRECT(
+        id = "obj_gauntlet_correct",
+        title = "Answer 5 in Step d'Or Gauntlet",
+        subtitle = "Score 5 right answers in the Gauntlet",
+        target = 5,
+        targetModeId = "step_gauntlet"
+    ),
+    AUCTION_SIGN(
+        id = "obj_auction_sign",
+        title = "Sign 5 Players in Career Auction",
+        subtitle = "Win auction lots under your €150M budget",
+        target = 5,
+        targetModeId = "step_auction"
+    ),
+    ANY_STEPHUB_MATCH(
+        id = "obj_any_stephub",
+        title = "Play 2 StepHub Games",
+        subtitle = "Complete any 2 Exclusive Arena games",
+        target = 2,
+        targetModeId = "step_shootout"
+    ),
+    ANY_OFFLINE_QUIZ(
+        id = "obj_any_offline",
+        title = "Finish 1 Classic Quiz",
+        subtitle = "Complete any quiz on the Home tab",
+        target = 1,
+        targetModeId = "home"
+    ),
+    CORRECT_ANSWERS(
+        id = "obj_correct_answers",
+        title = "Answer 10 Questions Right",
+        subtitle = "Get 10 correct answers across any modes",
+        target = 10,
+        targetModeId = "step_shootout"
+    ),
+    CROWNS_EARNED(
+        id = "obj_crowns_earned",
+        title = "Earn 60 StepCrowns",
+        subtitle = "Collect StepCrowns in any StepHub game",
+        target = 60,
+        targetModeId = "step_var"
+    ),
+    XP_EARNED(
+        id = "obj_xp_earned",
+        title = "Earn 150 XP Today",
+        subtitle = "Gain XP across any game mode",
+        target = 150,
+        targetModeId = "step_manager"
+    ),
+    DAILY_MATCH(
+        id = "obj_daily_match",
+        title = "Play Match of the Day",
+        subtitle = "Complete today's 5-card seeded puzzle",
+        target = 1,
+        targetModeId = "step_daily_match"
     );
 
     companion object {
@@ -106,7 +204,11 @@ sealed class DailyObjectiveReward {
 
 data class DailyObjectiveSpec(
     val type: DailyObjectiveType,
-    val reward: DailyObjectiveReward
+    val reward: DailyObjectiveReward,
+    val id: String = type.id,
+    val title: String = type.title,
+    val subtitle: String = type.subtitle,
+    val target: Int = type.target
 )
 
 data class DailyObjectiveProgressView(
@@ -114,7 +216,7 @@ data class DailyObjectiveProgressView(
     val current: Int,
     val claimed: Boolean
 ) {
-    val target: Int get() = spec.type.target
+    val target: Int get() = spec.target
     val isCompleted: Boolean get() = current >= target
     val canClaim: Boolean get() = isCompleted && !claimed
     val progressFraction: Float get() = (current.toFloat() / target.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
@@ -163,13 +265,14 @@ data class DailyMatchLeaderboardEntry(
 )
 
 // ---------------------------------------------------------------------------
-// 4. Daily Rotating Vault (3 Daily Coin-Sink Offers)
+// 4. Daily Rotating Vault (6 Rich Daily Coin-Sink Offers + Mystery Crate)
 // ---------------------------------------------------------------------------
 
 enum class VaultOfferKind {
     FEATURED_CARD,
     RARE_COSMETIC,
-    DISCOUNTED_PACK
+    DISCOUNTED_PACK,
+    MYSTERY_CRATE
 }
 
 enum class TikiTakaMarkStyle(
@@ -182,7 +285,11 @@ enum class TikiTakaMarkStyle(
     GOLD_CROWN("gold_crown", "Golden Crown X/O", "Metallic championship gold marks for Tiki-Taka", 220),
     NEON_TURF("neon_turf", "Electric Emerald X/O", "Floodlit pitch-glow marks for Tiki-Taka", 240),
     ROYAL_FLAME("royal_flame", "Royal Flame X/O", "Fiery amber & crimson marks for Tiki-Taka", 260),
-    MIDNIGHT_ICE("midnight_ice", "Midnight Diamond X/O", "Crisp sapphire & silver marks for Tiki-Taka", 280);
+    MIDNIGHT_ICE("midnight_ice", "Midnight Diamond X/O", "Crisp sapphire & silver marks for Tiki-Taka", 280),
+    OBSIDIAN_GOLD("obsidian_gold", "Obsidian Gold X/O", "Sleek onyx & gilded Step d'Or trim marks", 300),
+    CHAMPIONS_STAR("champions_star", "Champions Star X/O", "Starball metallic night-match marks", 310),
+    SUNSET_BLAZE("sunset_blaze", "Sunset Blaze X/O", "Coral-amber gradient Tiki-Taka marks", 250),
+    EMERALD_CROWN("emerald_crown", "Emerald Crown X/O", "Pitch-velvet & gold crest marks", 270);
 
     companion object {
         fun fromId(id: String?): TikiTakaMarkStyle =
@@ -194,6 +301,8 @@ sealed class VaultCosmeticTarget {
     data class Kit(val kit: ClubKitPattern) : VaultCosmeticTarget()
     data class Palette(val palette: ClubColorPalette) : VaultCosmeticTarget()
     data class Emblem(val emblem: CrestEmblem) : VaultCosmeticTarget()
+    data class Shape(val shape: CrestShape) : VaultCosmeticTarget()
+    data class Pattern(val pattern: CrestPattern) : VaultCosmeticTarget()
     data class TikiTakaMark(val mark: TikiTakaMarkStyle) : VaultCosmeticTarget()
 }
 
@@ -235,6 +344,7 @@ data class StepHubDailyState(
     val dailyMatchCorrect: Int = 0,
     val dailyMatchPattern: String = "",
     val purchasedVaultSlots: Set<Int> = emptySet(),
+    val vaultRefreshCount: Int = 0,
     val unlockedTikiTakaMarks: Set<String> = setOf(TikiTakaMarkStyle.CLASSIC.id),
     val equippedTikiTakaMark: String = TikiTakaMarkStyle.CLASSIC.id
 ) {
@@ -243,7 +353,7 @@ data class StepHubDailyState(
             DailyObjectiveProgressView(
                 spec = spec,
                 current = (objectiveProgress[spec.type.id] ?: 0).coerceAtLeast(0),
-                claimed = spec.type.id in claimedObjectiveIds
+                claimed = spec.id in claimedObjectiveIds || spec.type.id in claimedObjectiveIds
             )
         }
 
@@ -259,29 +369,17 @@ data class StepHubDailyState(
  */
 object StepHubDailyGenerator {
 
-    private val objectiveRewardByType = mapOf(
-        DailyObjectiveType.DRAFT_XI to DailyObjectiveReward.Coins(50),
-        DailyObjectiveType.HIGHER_LOWER_STREAK to DailyObjectiveReward.Pack(StepPackTier.ACADEMY, "Silver StepPack"),
-        DailyObjectiveType.CLASH_WIN to DailyObjectiveReward.Xp(75),
-        DailyObjectiveType.MYSTERY_SOLVE to DailyObjectiveReward.Coins(60),
-        DailyObjectiveType.OPEN_PACK to DailyObjectiveReward.Xp(50),
-        DailyObjectiveType.ROAD_TO_FINAL_STAGE to DailyObjectiveReward.Coins(65)
-    )
-
-    private val curatedTrios: List<List<DailyObjectiveType>> = listOf(
-        listOf(DailyObjectiveType.DRAFT_XI, DailyObjectiveType.HIGHER_LOWER_STREAK, DailyObjectiveType.CLASH_WIN),
-        listOf(DailyObjectiveType.OPEN_PACK, DailyObjectiveType.MYSTERY_SOLVE, DailyObjectiveType.CLASH_WIN),
-        listOf(DailyObjectiveType.DRAFT_XI, DailyObjectiveType.MYSTERY_SOLVE, DailyObjectiveType.ROAD_TO_FINAL_STAGE),
-        listOf(DailyObjectiveType.OPEN_PACK, DailyObjectiveType.HIGHER_LOWER_STREAK, DailyObjectiveType.ROAD_TO_FINAL_STAGE)
-    )
-
+    /**
+     * Picks 3 distinct daily objectives (from 3 distinct modes/types) out of the 330+ template pool
+     * in [DailyObjectivesCatalog], deterministically seeded for [dateStr].
+     */
     fun generateDailyObjectives(dateStr: String = StepHubDailyClock.todayDate()): List<DailyObjectiveSpec> {
-        val idx = (StepHubDailyClock.daySeed("objectives", dateStr).ushr(1) % curatedTrios.size).toInt()
-        return curatedTrios[idx].map { type ->
-            DailyObjectiveSpec(
-                type = type,
-                reward = objectiveRewardByType[type] ?: DailyObjectiveReward.Coins(50)
-            )
+        val rng = Random(StepHubDailyClock.daySeed("objectives_v2", dateStr))
+        val byType = DailyObjectivesCatalog.allTemplates.groupBy { it.type }
+        val chosenTypes = byType.keys.toList().shuffled(rng).take(3)
+        return chosenTypes.map { type ->
+            val templates = byType[type].orEmpty()
+            templates[rng.nextInt(templates.size)]
         }
     }
 
@@ -401,10 +499,13 @@ object StepHubDailyGenerator {
     }
 
     /**
-     * Builds the 3 daily rotating offers inside the StepHub Daily Vault:
-     * Slot 0: Featured StepCard the player doesn't own yet (or a StepLegend if binder complete)
-     * Slot 1: Rare Cosmetic (locked Club Builder kit/palette/emblem or exclusive Tiki-Taka X/O mark)
-     * Slot 2: Discounted Premium StepPack (All-Star or Legend Pack at 35% off)
+     * Builds 6 rich daily rotating offers inside the Enhanced StepHub Vault:
+     * Slot 0: Featured Elite Unowned StepCard (82+ OVR, 20% off)
+     * Slot 1: Featured Second Unowned Star / Rising Gem StepCard (25% off)
+     * Slot 2: Rare Club Builder Cosmetic (locked Kit, Palette, Emblem, Shape or Pattern at 25% off)
+     * Slot 3: Exclusive Tiki-Taka X/O Mark Style (from 8 themes at 25% off)
+     * Slot 4: Discounted Premium StepPack (All-Star or Legend Pack at 35% off)
+     * Slot 5: Vault Mystery Crate (Surprise Pack, Rare Card, or Coin Jackpot!)
      */
     fun generateDailyVaultOffers(
         dateStr: String = StepHubDailyClock.todayDate(),
@@ -412,12 +513,12 @@ object StepHubDailyGenerator {
         collectionState: StepCardCollectionState,
         clubState: MyClubState,
         unlockedTikiTakaMarks: Set<String>,
-        purchasedSlotsToday: Set<Int>
+        purchasedSlotsToday: Set<Int>,
+        refreshCount: Int = 0
     ): List<DailyVaultOffer> {
-        val rng = Random(StepHubDailyClock.daySeed("daily_vault", dateStr))
+        val rng = Random(StepHubDailyClock.daySeed("daily_vault_r$refreshCount", dateStr))
         val offers = mutableListOf<DailyVaultOffer>()
 
-        // Slot 0: Featured Unowned StepCard
         val sortedCatalog = catalog.sortedBy { it.id }
         val ownedIds = collectionState.ownedCardCounts.filterValues { it > 0 }.keys
         val unownedStars = sortedCatalog.filter { it.id !in ownedIds && it.ovr >= 82 }
@@ -427,9 +528,11 @@ object StepHubDailyGenerator {
             unownedAny.isNotEmpty() -> unownedAny
             else -> sortedCatalog.filter { it.ovr >= 84 }.ifEmpty { sortedCatalog }
         }
-        val pickedCard = cardPool.takeIf { it.isNotEmpty() }?.let { it[rng.nextInt(it.size)] }
-        if (pickedCard != null) {
-            val basePrice = when (pickedCard.rarity) {
+
+        // Slot 0: Featured Elite Unowned StepCard
+        val pickedCard0 = cardPool.takeIf { it.isNotEmpty() }?.let { it[rng.nextInt(it.size)] }
+        if (pickedCard0 != null) {
+            val basePrice = when (pickedCard0.rarity) {
                 StepCardRarity.STEP_LEGEND -> 380
                 StepCardRarity.ALL_STAR -> 260
                 StepCardRarity.CAPTAIN -> 170
@@ -440,21 +543,50 @@ object StepHubDailyGenerator {
             offers.add(
                 DailyVaultOffer(
                     slotIndex = 0,
-                    id = "vault_card_${dateStr}_${pickedCard.id}",
+                    id = "vault_card0_${dateStr}_${refreshCount}_${pickedCard0.id}",
                     kind = VaultOfferKind.FEATURED_CARD,
-                    title = pickedCard.name,
-                    subtitle = "${pickedCard.ovr} OVR • ${pickedCard.position} • ${pickedCard.club}",
-                    badgeText = if (pickedCard.id !in ownedIds) "NEW FOR BINDER" else "FEATURED CARD",
+                    title = pickedCard0.name,
+                    subtitle = "${pickedCard0.ovr} OVR • ${pickedCard0.position} • ${pickedCard0.club}",
+                    badgeText = if (pickedCard0.id !in ownedIds) "NEW FOR BINDER" else "ELITE FEATURED",
                     originalCostCoins = basePrice,
                     saleCostCoins = salePrice,
-                    featuredCard = pickedCard,
+                    featuredCard = pickedCard0,
                     purchasedToday = 0 in purchasedSlotsToday
                 )
             )
         }
 
-        // Slot 1: Rare Cosmetic (prioritize locked cosmetics or Tiki-Taka X/O mark themes)
-        val cosmeticCandidates = buildList {
+        // Slot 1: Second Featured Star / Rising Gem StepCard (distinct from Slot 0)
+        val secondPool = (unownedAny.filter { it.id != pickedCard0?.id && it.ovr in 76..86 }
+            .ifEmpty { cardPool.filter { it.id != pickedCard0?.id } })
+        val pickedCard1 = secondPool.takeIf { it.isNotEmpty() }?.let { it[rng.nextInt(it.size)] }
+        if (pickedCard1 != null) {
+            val basePrice = when (pickedCard1.rarity) {
+                StepCardRarity.STEP_LEGEND -> 360
+                StepCardRarity.ALL_STAR -> 240
+                StepCardRarity.CAPTAIN -> 160
+                StepCardRarity.FIRST_TEAM -> 110
+                StepCardRarity.ACADEMY -> 75
+            }
+            val salePrice = (basePrice * 0.75f).toInt().coerceAtLeast(50)
+            offers.add(
+                DailyVaultOffer(
+                    slotIndex = 1,
+                    id = "vault_card1_${dateStr}_${refreshCount}_${pickedCard1.id}",
+                    kind = VaultOfferKind.FEATURED_CARD,
+                    title = pickedCard1.name,
+                    subtitle = "${pickedCard1.ovr} OVR • ${pickedCard1.league} • ${pickedCard1.club}",
+                    badgeText = "SCOUT PICK 25% OFF",
+                    originalCostCoins = basePrice,
+                    saleCostCoins = salePrice,
+                    featuredCard = pickedCard1,
+                    purchasedToday = 1 in purchasedSlotsToday
+                )
+            )
+        }
+
+        // Slot 2: Rare Club Builder Cosmetic (Kit, Palette, Emblem, Crest Shape, or Crest Pattern)
+        val clubCosmeticCandidates = buildList {
             ClubKitPattern.entries
                 .filter { it.costCoins > 0 && it.id !in clubState.unlockedKits }
                 .forEach { add(VaultCosmeticTarget.Kit(it)) }
@@ -464,73 +596,90 @@ object StepHubDailyGenerator {
             CrestEmblem.entries
                 .filter { it.costCoins > 0 && it.id !in clubState.unlockedEmblems }
                 .forEach { add(VaultCosmeticTarget.Emblem(it)) }
-            TikiTakaMarkStyle.entries
-                .filter { it.costCoins > 0 && it.id !in unlockedTikiTakaMarks }
-                .forEach { add(VaultCosmeticTarget.TikiTakaMark(it)) }
+            CrestShape.entries
+                .filter { it.costCoins > 0 && it.id !in clubState.unlockedShapes }
+                .forEach { add(VaultCosmeticTarget.Shape(it)) }
+            CrestPattern.entries
+                .filter { it.costCoins > 0 && it.id !in clubState.unlockedPatterns }
+                .forEach { add(VaultCosmeticTarget.Pattern(it)) }
         }
-        val fallbackCosmetics = TikiTakaMarkStyle.entries
-            .filter { it.costCoins > 0 }
-            .map { VaultCosmeticTarget.TikiTakaMark(it) }
-        val chosenCosmetic = (cosmeticCandidates.ifEmpty { fallbackCosmetics })
-            .let { list -> list[rng.nextInt(list.size)] }
+        val chosenClubCosmetic = (clubCosmeticCandidates.ifEmpty {
+            listOf(VaultCosmeticTarget.Kit(ClubKitPattern.VIP_GOLD_TRIM))
+        }).let { it[rng.nextInt(it.size)] }
 
-        val (cosTitle, cosSubtitle, cosBadge, cosOrig) = when (chosenCosmetic) {
-            is VaultCosmeticTarget.Kit -> Quad(
-                "${chosenCosmetic.kit.label} Kit",
-                "Rare Club Home Jersey pattern",
-                "CLUB KIT",
-                chosenCosmetic.kit.costCoins
-            )
-            is VaultCosmeticTarget.Palette -> Quad(
-                "${chosenCosmetic.palette.label} Colors",
-                "Rare Club & Card colour palette",
-                "CLUB THEME",
-                chosenCosmetic.palette.costCoins
-            )
-            is VaultCosmeticTarget.Emblem -> Quad(
-                "${chosenCosmetic.emblem.label} Emblem",
-                "Rare Crest centerpiece emblem",
-                "CLUB CREST",
-                chosenCosmetic.emblem.costCoins
-            )
-            is VaultCosmeticTarget.TikiTakaMark -> Quad(
-                chosenCosmetic.mark.title,
-                chosenCosmetic.mark.subtitle,
-                "TIKI-TAKA MARK",
-                chosenCosmetic.mark.costCoins
-            )
+        val (cosTitle, cosSubtitle, cosBadge, cosOrig) = when (chosenClubCosmetic) {
+            is VaultCosmeticTarget.Kit -> Quad("${chosenClubCosmetic.kit.label} Kit", "Rare Club Home Jersey pattern", "CLUB KIT", chosenClubCosmetic.kit.costCoins)
+            is VaultCosmeticTarget.Palette -> Quad("${chosenClubCosmetic.palette.label} Colors", "Rare Club & Card colour palette", "CLUB THEME", chosenClubCosmetic.palette.costCoins)
+            is VaultCosmeticTarget.Emblem -> Quad("${chosenClubCosmetic.emblem.label} Emblem", "Rare Crest centerpiece emblem", "CLUB CREST", chosenClubCosmetic.emblem.costCoins)
+            is VaultCosmeticTarget.Shape -> Quad("${chosenClubCosmetic.shape.label} Shield", "Rare Club Crest silhouette", "CREST SHAPE", chosenClubCosmetic.shape.costCoins)
+            is VaultCosmeticTarget.Pattern -> Quad("${chosenClubCosmetic.pattern.label} Crest", "Rare Club Crest pattern", "CREST STYLE", chosenClubCosmetic.pattern.costCoins)
+            is VaultCosmeticTarget.TikiTakaMark -> Quad(chosenClubCosmetic.mark.title, chosenClubCosmetic.mark.subtitle, "TIKI-TAKA MARK", chosenClubCosmetic.mark.costCoins)
         }
-        val cosSale = (cosOrig * 0.75f).toInt().coerceAtLeast(60)
         offers.add(
             DailyVaultOffer(
-                slotIndex = 1,
-                id = "vault_cosmetic_$dateStr",
+                slotIndex = 2,
+                id = "vault_clubcos_${dateStr}_$refreshCount",
                 kind = VaultOfferKind.RARE_COSMETIC,
                 title = cosTitle,
                 subtitle = cosSubtitle,
                 badgeText = cosBadge,
                 originalCostCoins = cosOrig,
-                saleCostCoins = cosSale,
-                cosmeticTarget = chosenCosmetic,
-                purchasedToday = 1 in purchasedSlotsToday || cosmeticCandidates.isEmpty()
+                saleCostCoins = (cosOrig * 0.75f).toInt().coerceAtLeast(55),
+                cosmeticTarget = chosenClubCosmetic,
+                purchasedToday = 2 in purchasedSlotsToday || clubCosmeticCandidates.isEmpty()
             )
         )
 
-        // Slot 2: Discounted Premium StepPack (~35% off)
+        // Slot 3: Exclusive Tiki-Taka X/O Mark Style
+        val lockedMarks = TikiTakaMarkStyle.entries.filter { it.costCoins > 0 && it.id !in unlockedTikiTakaMarks }
+        val chosenMark = (lockedMarks.ifEmpty { TikiTakaMarkStyle.entries.filter { it.costCoins > 0 } })
+            .let { it[rng.nextInt(it.size)] }
+        offers.add(
+            DailyVaultOffer(
+                slotIndex = 3,
+                id = "vault_mark_${dateStr}_${refreshCount}_${chosenMark.id}",
+                kind = VaultOfferKind.RARE_COSMETIC,
+                title = chosenMark.title,
+                subtitle = chosenMark.subtitle,
+                badgeText = "TIKI-TAKA MARK",
+                originalCostCoins = chosenMark.costCoins,
+                saleCostCoins = (chosenMark.costCoins * 0.75f).toInt().coerceAtLeast(150),
+                cosmeticTarget = VaultCosmeticTarget.TikiTakaMark(chosenMark),
+                purchasedToday = 3 in purchasedSlotsToday || lockedMarks.isEmpty()
+            )
+        )
+
+        // Slot 4: Discounted Premium StepPack (35% off)
         val packTier = if (rng.nextBoolean()) StepPackTier.LEGEND else StepPackTier.ELITE
         val discountedPackPrice = (packTier.costCoins * 0.65f).toInt()
         offers.add(
             DailyVaultOffer(
-                slotIndex = 2,
-                id = "vault_pack_${dateStr}_${packTier.id}",
+                slotIndex = 4,
+                id = "vault_pack_${dateStr}_${refreshCount}_${packTier.id}",
                 kind = VaultOfferKind.DISCOUNTED_PACK,
                 title = "Vault ${packTier.title}",
                 subtitle = "${packTier.subtitle} • 1 per day",
-                badgeText = "35% OFF",
+                badgeText = "35% OFF PACK",
                 originalCostCoins = packTier.costCoins,
                 saleCostCoins = discountedPackPrice,
                 packTier = packTier,
-                purchasedToday = 2 in purchasedSlotsToday
+                purchasedToday = 4 in purchasedSlotsToday
+            )
+        )
+
+        // Slot 5: Vault Mystery Crate (Surprise Pack, Star StepCard, or Coin + XP Jackpot!)
+        offers.add(
+            DailyVaultOffer(
+                slotIndex = 5,
+                id = "vault_crate_${dateStr}_$refreshCount",
+                kind = VaultOfferKind.MYSTERY_CRATE,
+                title = "Vault Mystery Crate",
+                subtitle = "Surprise pull: Elite/Legend Pack, Rare Card, or +180 Coins Jackpot!",
+                badgeText = "MYSTERY DROP",
+                originalCostCoins = 140,
+                saleCostCoins = 95,
+                packTier = StepPackTier.ELITE,
+                purchasedToday = 5 in purchasedSlotsToday
             )
         )
 

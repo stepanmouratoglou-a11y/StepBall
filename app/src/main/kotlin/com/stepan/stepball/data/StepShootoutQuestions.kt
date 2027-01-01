@@ -33,9 +33,9 @@ object StepShootoutQuestionBank {
         cat: String = "CLUB CHECK"
     ) = ShootoutQuestion(id, cat, prompt, "YES", "NO", if (yes) 0 else 1, diff, fact)
 
-    val easyQuestions: List<ShootoutQuestion> by lazy { buildEasyBank() }
-    val mediumQuestions: List<ShootoutQuestion> by lazy { buildMediumBank() }
-    val hardQuestions: List<ShootoutQuestion> by lazy { buildHardBank() }
+    val easyQuestions: List<ShootoutQuestion> by lazy { buildEasyBank() + StepShootoutQuestionsExtra.extraEasy }
+    val mediumQuestions: List<ShootoutQuestion> by lazy { buildMediumBank() + StepShootoutQuestionsExtra.extraMedium }
+    val hardQuestions: List<ShootoutQuestion> by lazy { buildHardBank() + StepShootoutQuestionsExtra.extraHard }
 
     val allCuratedQuestions: List<ShootoutQuestion> by lazy {
         easyQuestions + mediumQuestions + hardQuestions
@@ -57,11 +57,18 @@ object StepShootoutQuestionBank {
             generateStepCardDuel(difficulty, catalog, usedIds, random)?.let { return it }
         }
 
-        val pool = when (difficulty) {
+        val liveExtras = LiveQuizRepository.liveShootoutQuestions.filter { it.difficulty == difficulty }
+        val basePool = when (difficulty) {
             ShootoutDifficulty.EASY -> easyQuestions
             ShootoutDifficulty.MEDIUM -> mediumQuestions
             ShootoutDifficulty.HARD -> hardQuestions
         }
+        val pool = LiveQuizRepository.mergeWithLive(
+            modeId = "step_shootout",
+            builtIn = basePool,
+            liveItems = liveExtras,
+            idOf = { it.id }
+        )
         val fresh = pool.filter { it.id !in usedIds }
         val picked = (fresh.ifEmpty { pool }).random(random)
         return randomizeABOrderIfNotYesNo(picked, random)
